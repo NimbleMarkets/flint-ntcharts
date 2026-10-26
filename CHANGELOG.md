@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## Unreleased
+
+ * Fix raster candlestick charts drawing every candle flat at its open, or, when the candle count was a multiple of four, regrouping the opens into false candles. go-analyze's ECharts conversion keeps only the first number of each data item, but its candlestick series reads open, high, low and close in groups of four; the raster renderer now rebuilds them from the ECharts `[open, close, low, high]` data.
+
 ## v0.3.1 (2026-10-10)
 
  * Requires ntcharts v2.8.0 in both the main module and browser demo.

@@ -112,11 +112,92 @@ func renderPNG(option []byte, w, h int) (buf []byte, err error) {
 	if err := json.Unmarshal(option, &eo); err != nil {
 		return nil, fmt.Errorf("raster: parse ECharts option: %w", err)
 	}
-	p, err := charts.Render(eo.ToOption(), charts.DimensionsOptionFunc(w, h), charts.PNGOutputOptionFunc())
+	opt := eo.ToOption()
+	if err := restoreCandlesticks(&opt, option); err != nil {
+		return nil, err
+	}
+	p, err := charts.Render(opt, charts.DimensionsOptionFunc(w, h), charts.PNGOutputOptionFunc())
 	if err != nil {
 		return nil, fmt.Errorf("raster: render: %w", err)
 	}
 	return p.Bytes()
+}
+
+// restoreCandlesticks gives each candlestick series in opt its OHLC data.
+//
+// go-analyze's ECharts conversion keeps only the first number of each data
+// item, a candle's open, but its candlestick series reads Values as groups of
+// four: open, high, low, close. So it drew every candle flat at its open, or,
+// when the count was a multiple of four, regrouped the opens into false
+// candles. This rebuilds Values from option's data, which ECharts orders
+// [open, close, low, high].
+func restoreCandlesticks(opt *charts.ChartOption, option []byte) error {
+	var o struct {
+		Series []struct {
+			Type string            `json:"type"`
+			Data []json.RawMessage `json:"data"`
+		} `json:"series"`
+	}
+	if err := json.Unmarshal(option, &o); err != nil {
+		return fmt.Errorf("raster: parse ECharts series: %w", err)
+	}
+	idx := 0 // index into opt.SeriesList, which go-analyze expands per item for some types
+	for _, s := range o.Series {
+		switch s.Type {
+		case charts.ChartTypePie, charts.ChartTypeRadar, charts.ChartTypeFunnel:
+			idx += len(s.Data)
+			continue
+		case charts.ChartTypeCandlestick:
+			if idx >= len(opt.SeriesList) {
+				return fmt.Errorf("raster: candlestick series %d not in the converted chart", idx)
+			}
+			values := make([]float64, 0, 4*len(s.Data))
+			for _, item := range s.Data {
+				oclh, err := candleValues(item)
+				if err != nil {
+					return err
+				}
+				values = append(values, oclh[0], oclh[3], oclh[2], oclh[1])
+			}
+			opt.SeriesList[idx].Values = values
+		}
+		idx++
+	}
+	return nil
+}
+
+// candleValues parses an ECharts candlestick data item, [open, close, low,
+// high] or {"value": [...]}. A missing candle (null or "-") is all null values.
+func candleValues(item json.RawMessage) ([4]float64, error) {
+	null := charts.GetNullValue()
+	item = bytes.TrimSpace(item)
+	if len(item) > 0 && item[0] == '{' {
+		var obj struct {
+			Value json.RawMessage `json:"value"`
+		}
+		if err := json.Unmarshal(item, &obj); err != nil {
+			return [4]float64{}, fmt.Errorf("raster: parse candlestick item: %w", err)
+		}
+		item = bytes.TrimSpace(obj.Value)
+	}
+	if len(item) == 0 || item[0] != '[' {
+		return [4]float64{null, null, null, null}, nil
+	}
+	var raw []json.RawMessage
+	if err := json.Unmarshal(item, &raw); err != nil {
+		return [4]float64{}, fmt.Errorf("raster: parse candlestick item: %w", err)
+	}
+	if len(raw) != 4 {
+		return [4]float64{}, fmt.Errorf("raster: candlestick item has %d values, want 4 (open, close, low, high)", len(raw))
+	}
+	var v [4]float64
+	for i, r := range raw {
+		v[i] = null
+		if err := json.Unmarshal(r, &v[i]); err != nil {
+			v[i] = null // null or "-"
+		}
+	}
+	return v, nil
 }
 
 // saturatedShare is the fraction of (sampled) pixels with a saturated colour.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -87,6 +88,132 @@ func TestSanitize(t *testing.T) {
 			}
 		}
 	})
+}
+
+// ECharts puts zero on a value axis unless the axis sets scale: true; go-analyze
+// fits the axis to the data, so a bar at the data's minimum draws as nothing.
+func TestSanitizeIncludesZero(t *testing.T) {
+	axis := func(t *testing.T, in, key string) map[string]any {
+		t.Helper()
+		got := decode(t, Sanitize([]byte(in)))
+		switch a := got[key].(type) {
+		case map[string]any:
+			return a
+		case []any:
+			return a[0].(map[string]any)
+		}
+		t.Fatalf("%s missing: %v", key, got)
+		return nil
+	}
+	bars := `"series":[{"type":"bar","data":[48.5,61,39.9,30]}]`
+	for name, tc := range map[string]struct {
+		in, key  string
+		min, max any
+	}{
+		"positive bars start at zero": {
+			`{"xAxis":{"type":"category"},"yAxis":{"type":"value","scale":false},` + bars + `}`, "yAxis", 0.0, nil},
+		"the y axis is a value axis by default": {
+			`{"xAxis":{"type":"category"},"yAxis":{},` + bars + `}`, "yAxis", 0.0, nil},
+		"negative bars end at zero": {
+			`{"xAxis":{"type":"category"},"yAxis":{"type":"value"},"series":[{"type":"bar","data":[-3,-8]}]}`, "yAxis", nil, 0.0},
+		"mixed signs already span zero": {
+			`{"xAxis":{"type":"category"},"yAxis":{"type":"value"},"series":[{"type":"bar","data":[-3,8]}]}`, "yAxis", nil, nil},
+		"scale true keeps the fitted range": {
+			`{"xAxis":{"type":"category"},"yAxis":{"type":"value","scale":true},` + bars + `}`, "yAxis", nil, nil},
+		"an explicit min wins": {
+			`{"xAxis":{"type":"category"},"yAxis":{"type":"value","min":20},` + bars + `}`, "yAxis", 20.0, nil},
+		"horizontal bars use the x axis": {
+			`{"yAxis":{"type":"category"},"xAxis":{"type":"value"},` + bars + `}`, "xAxis", 0.0, nil},
+		"points use their own dimension": {
+			`{"xAxis":{"type":"value"},"yAxis":[{"type":"value"}],"series":[{"type":"scatter","data":[[-5,2],[3,4]]}]}`, "yAxis", 0.0, nil},
+		"a series counts only on its own axis": {
+			`{"xAxis":{"type":"category"},"yAxis":[{"type":"value"},{"type":"value"}],"series":[{"type":"bar","data":[5,6]},{"type":"line","yAxisIndex":1,"data":[-1,2]}]}`, "yAxis", 0.0, nil},
+		"a time axis is left alone": {
+			`{"xAxis":{"type":"time"},"yAxis":{"type":"value"},"series":[{"type":"line","data":[[1767225600000,5]]}]}`, "xAxis", nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := axis(t, tc.in, tc.key)
+			if a["min"] != tc.min || a["max"] != tc.max {
+				t.Fatalf("min, max = %v, %v; want %v, %v", a["min"], a["max"], tc.min, tc.max)
+			}
+		})
+	}
+	t.Run("the x value axis of a scatter includes zero too", func(t *testing.T) {
+		in := `{"xAxis":{"type":"value"},"yAxis":{"type":"value"},"series":[{"type":"scatter","data":[[5,-2],[3,-4]]}]}`
+		got := decode(t, Sanitize([]byte(in)))
+		if x, y := got["xAxis"].(map[string]any), got["yAxis"].(map[string]any); x["min"] != 0.0 || y["max"] != 0.0 {
+			t.Fatalf("xAxis %v, yAxis %v", x, y)
+		}
+	})
+}
+
+// go-analyze has no time axis: it reads a [time, value] point's time as the
+// value. Sanitize makes the axis categories of the times, in order, and
+// lines each series up on them.
+func TestSanitizeTimeAxisBecomesCategories(t *testing.T) {
+	in := `{"xAxis":{"type":"time","axisLabel":{"formatter":"{MMM} {dd}"}},"yAxis":{"type":"value"},"series":[` +
+		`{"type":"line","name":"a","data":[["2026-06-30",131],["2026-03-31",215]]},` +
+		`{"type":"line","name":"b","data":[[1774915200000,88.4],["2026-09-30T12:00:00Z",7]]}]}`
+	got := decode(t, Sanitize([]byte(in)))
+	x := got["xAxis"].(map[string]any)
+	if x["type"] != "category" {
+		t.Fatalf("xAxis %v", x)
+	}
+	labels := x["data"].([]any)
+	want := []any{"2026-03-31", "2026-06-30", "2026-09-30 12:00"}
+	if len(labels) != len(want) {
+		t.Fatalf("labels %v, want %v", labels, want)
+	}
+	for i := range want {
+		if labels[i] != want[i] {
+			t.Fatalf("labels %v, want %v", labels, want)
+		}
+	}
+	if f, ok := x["axisLabel"].(map[string]any); ok && f["formatter"] != nil {
+		t.Fatalf("time formatter kept: %v", f)
+	}
+	series := got["series"].([]any)
+	for i, want := range [][]any{{215.0, 131.0, nil}, {88.4, nil, 7.0}} {
+		data := series[i].(map[string]any)["data"].([]any)
+		if len(data) != len(want) {
+			t.Fatalf("series %d data %v, want %v", i, data, want)
+		}
+		for j := range want {
+			if data[j] != want[j] {
+				t.Fatalf("series %d data %v, want %v", i, data, want)
+			}
+		}
+	}
+	// The values axis then starts at zero as for any category chart.
+	if y := got["yAxis"].(map[string]any); y["min"] != 0.0 {
+		t.Fatalf("yAxis %v", y)
+	}
+}
+
+func TestSanitizeTimeAxisPreservesRepeatedObservations(t *testing.T) {
+	for _, kind := range []string{"line", "scatter"} {
+		t.Run(kind, func(t *testing.T) {
+			in := `{"xAxis":{"type":"time"},"yAxis":{"type":"value"},"series":[` +
+				`{"type":"` + kind + `","data":[["2026-06-30",30],["2026-03-31",10],["2026-03-31",20]]},` +
+				`{"type":"` + kind + `","data":[["2026-03-31",40],["2026-06-30",50],["2026-06-30",60],["2026-06-30",70]]}]}`
+			out := Sanitize([]byte(in))
+			got := decode(t, out)
+			labels := got["xAxis"].(map[string]any)["data"]
+			wantLabels := []any{"2026-03-31", "2026-03-31", "2026-06-30", "2026-06-30", "2026-06-30"}
+			if !reflect.DeepEqual(labels, wantLabels) {
+				t.Fatalf("labels %v, want %v", labels, wantLabels)
+			}
+			series := got["series"].([]any)
+			for i, want := range [][]any{{10.0, 20.0, 30.0, nil, nil}, {40.0, nil, 50.0, 60.0, 70.0}} {
+				if data := series[i].(map[string]any)["data"]; !reflect.DeepEqual(data, want) {
+					t.Fatalf("series %d data %v, want %v", i, data, want)
+				}
+			}
+			if _, err := Render(out, 640, 400); err != nil {
+				t.Fatalf("render repeated timestamps: %v", err)
+			}
+		})
+	}
 }
 
 func TestRenderDrawsCharts(t *testing.T) {

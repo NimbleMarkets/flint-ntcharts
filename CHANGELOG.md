@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+ * Update ntcharts to include categorical line and scatter rendering, so line, scatter, slope and strip charts show their category labels.
+ * Fix raster bar, line and scatter charts not starting their value axis at zero. ECharts includes zero on a value axis unless it sets `scale: true`, but go-analyze fits the axis to the data, so a bar at the data's minimum drew as nothing. `raster.Sanitize` now gives such an axis `min: 0` when its data are all non-negative, or `max: 0` when they are all non-positive. Axes with `scale: true`, a `min` or a `max` are unchanged.
+ * Fix raster line and scatter charts over dates drawing the timestamps as values (and dropping series). go-analyze has no time axis, so `raster.Sanitize` turns a `time` x axis into categories of the series' dates, in order and evenly spaced, with each series one value per slot (null where it has none). Repeated timestamps receive separate slots so every observation is preserved.
+
  * Fix raster candlestick charts drawing every candle flat at its open, or, when the candle count was a multiple of four, regrouping the opens into false candles. go-analyze's ECharts conversion keeps only the first number of each data item, but its candlestick series reads open, high, low and close in groups of four; the raster renderer now rebuilds them from the ECharts `[open, close, low, high]` data.
 
 ## v0.3.1 (2026-10-10)

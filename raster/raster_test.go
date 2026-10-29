@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -270,6 +271,14 @@ func TestDataInkIgnoresTheLegend(t *testing.T) {
 func TestRenderReportsBadOptions(t *testing.T) {
 	if _, err := Render([]byte(`{nope`), 320, 200); err == nil || errors.Is(err, ErrBlank) {
 		t.Fatalf("err = %v, want a parse error", err)
+	}
+}
+
+func TestRenderReportsConversionErrors(t *testing.T) {
+	in := []byte(`{"xAxis":{"type":"category"},"yAxis":{"type":"value"},"series":[{"type":"bar","stack":"a","data":[1,2]},{"type":"bar","stack":"b","data":[3,4]}]}`)
+	img, err := Render(in, 320, 200)
+	if img != nil || err == nil || !strings.Contains(err.Error(), "raster: convert ECharts option:") || !strings.Contains(err.Error(), "single stack group") {
+		t.Fatalf("image=%v, err=%v; want a conversion error for multiple stack groups", img, err)
 	}
 }
 

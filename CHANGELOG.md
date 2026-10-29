@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+ * Update the editor, browser demo dependencies and JavaScript development tools. Keep flint-chart at 0.5.1; the generated compiler bundle and reference outputs are unchanged.
+ * Update go-analyze/charts to v0.6.4 and report ECharts conversion errors, including unsupported stack configurations.
  * Update ntcharts to include categorical line and scatter rendering, so line, scatter, slope and strip charts show their category labels.
  * Fix raster bar, line and scatter charts not starting their value axis at zero. ECharts includes zero on a value axis unless it sets `scale: true`, but go-analyze fits the axis to the data, so a bar at the data's minimum drew as nothing. `raster.Sanitize` now gives such an axis `min: 0` when its data are all non-negative, or `max: 0` when they are all non-positive. Axes with `scale: true`, a `min` or a `max` are unchanged.
  * Fix raster line and scatter charts over dates drawing the timestamps as values (and dropping series). go-analyze has no time axis, so `raster.Sanitize` turns a `time` x axis into categories of the series' dates, in order and evenly spaced, with each series one value per slot (null where it has none). Repeated timestamps receive separate slots so every observation is preserved.

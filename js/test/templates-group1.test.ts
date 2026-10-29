@@ -42,7 +42,8 @@ describe("ECDF Plot", () => {
     ];
     const out = run("ECDF Plot", grouped, { x: { field: "v" }, color: { field: "g" } });
     expect(out.data.series.map((s) => s.name)).toEqual(["a", "b"]);
-    expect(out.data.series[0].values!.at(-1)!.y).toBe(1);
+    const values = out.data.series[0].values!;
+    expect(values[values.length - 1].y).toBe(1);
     expect(out.data.series[1].values!.map((p) => p.y)).toEqual([0.5, 1]);
     expect(out.options?.show_legend).toBe(true);
   });

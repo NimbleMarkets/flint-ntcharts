@@ -112,7 +112,10 @@ func renderPNG(option []byte, w, h int) (buf []byte, err error) {
 	if err := json.Unmarshal(option, &eo); err != nil {
 		return nil, fmt.Errorf("raster: parse ECharts option: %w", err)
 	}
-	opt := eo.ToOption()
+	opt, err := eo.ToOption()
+	if err != nil {
+		return nil, fmt.Errorf("raster: convert ECharts option: %w", err)
+	}
 	if err := restoreCandlesticks(&opt, option); err != nil {
 		return nil, err
 	}
@@ -125,12 +128,9 @@ func renderPNG(option []byte, w, h int) (buf []byte, err error) {
 
 // restoreCandlesticks gives each candlestick series in opt its OHLC data.
 //
-// go-analyze's ECharts conversion keeps only the first number of each data
-// item, a candle's open, but its candlestick series reads Values as groups of
-// four: open, high, low, close. So it drew every candle flat at its open, or,
-// when the count was a multiple of four, regrouped the opens into false
-// candles. This rebuilds Values from option's data, which ECharts orders
-// [open, close, low, high].
+// go-analyze now converts full OHLC tuples itself, but treats malformed short
+// tuples as flat candles. Keep our stricter four-value validation and explicit
+// gap handling rather than silently drawing invalid data as a flat candle.
 func restoreCandlesticks(opt *charts.ChartOption, option []byte) error {
 	var o struct {
 		Series []struct {

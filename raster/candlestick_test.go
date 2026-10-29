@@ -34,7 +34,10 @@ func TestRestoreCandlesticks(t *testing.T) {
 		if err := json.Unmarshal(option, &eo); err != nil {
 			t.Fatal(err)
 		}
-		opt := eo.ToOption()
+		opt, err := eo.ToOption()
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := restoreCandlesticks(&opt, option); err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +63,10 @@ func TestRestoreCandlesticksItems(t *testing.T) {
 	if err := json.Unmarshal(option, &eo); err != nil {
 		t.Fatal(err)
 	}
-	opt := eo.ToOption()
+	opt, err := eo.ToOption()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := restoreCandlesticks(&opt, option); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +81,10 @@ func TestRestoreCandlesticksItems(t *testing.T) {
 	if err := json.Unmarshal(bad, &eo); err != nil {
 		t.Fatal(err)
 	}
-	opt = eo.ToOption()
+	opt, err = eo.ToOption()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := restoreCandlesticks(&opt, bad); err == nil {
 		t.Error("3-value candle: want error")
 	}

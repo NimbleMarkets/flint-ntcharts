@@ -1,3 +1,4 @@
+import { orderCategoryLabels } from "../category.js";
 import { resolveChannelSemantics, computePaddedDomain } from "flint-chart/core";
 import type { ChartTemplateDef } from "flint-chart/core";
 import type { NtInstantiateContext } from "../assemble.js";
@@ -31,11 +32,7 @@ export const ntComboChartDef: ChartTemplateDef = {
       : Object.keys(table[0]).find(k => k !== x && k !== y && numeric(k));
     if (lineField === y) throw new Error("Combo Chart lineField must differ from the bar field");
     const labels = [...new Set(table.filter(r => r[x] != null).map(r => String(r[x])))];
-    const order = cs.x?.ordinalSortOrder;
-    if (order?.length) {
-      const ranks = new Map(order.map((v, i) => [String(v), i]));
-      labels.sort((a, b) => (ranks.get(a) ?? Infinity) - (ranks.get(b) ?? Infinity));
-    }
+    orderCategoryLabels(labels, cs.x?.ordinalSortOrder);
     if (!labels.length) throw new Error("Combo Chart requires at least one category");
     const points = (field: string) => {
       const sums = new Map<string, number>();

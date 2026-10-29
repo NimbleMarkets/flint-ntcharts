@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+ * Fix bar, stacked-bar and lollipop category order to match Flint's raster output: semantic sequences (including compass points and months), explicit category lists and ascending/descending measure sorts now apply to vertical and horizontal bars. Values and mark metadata stay attached to their labels. Rebuild the embedded WASM compiler.
+
  * Add mark identities and original field metadata to bar, scatter and heatmap specs. `flint-tui` supports keyboard inspection, click selection, highlight/clear state and source-field events through the new ntcharts interaction API.
 
  * Update flint-chart to 1.0.1 and rebuild the embedded compiler with Javy 9.1.0. The upstream upgrade alone leaves all 332 supported terminal/pixel corpus outputs unchanged from 0.5.1. Upstream browser interaction APIs are not exposed by the terminal compiler.

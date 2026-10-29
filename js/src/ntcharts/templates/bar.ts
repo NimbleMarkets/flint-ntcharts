@@ -1,3 +1,4 @@
+import { orderBarCategories } from "../category.js";
 import type { ChartTemplateDef } from "flint-chart/core";
 import { detectBandedAxisFromSemantics, makeCartesianPivot, makeSortAction } from "flint-chart/core";
 import { splitSeries } from "../series.js";
@@ -31,13 +32,15 @@ export const ntBarChartDef: ChartTemplateDef = {
     emit.type = "bar";
     if (horizontal) emit.options = { ...emit.options, orientation: "horizontal" };
 
-    // Category labels in table order (post-overflow), deduped.
+    // Collect present categories after overflow, then apply the category
+    // channel's semantic or explicit order (y for horizontal bars).
     const labels: string[] = [];
     const seen = new Set<string>();
     for (const row of table) {
       const v = String(row[catCS.field]);
       if (!seen.has(v)) { seen.add(v); labels.push(v); }
     }
+    orderBarCategories(labels, ctx, horizontal ? "y" : "x");
     emit.x_axis = { ...emit.x_axis, type: "category", labels, title: catCS.field };
     emit.y_axis = { ...emit.y_axis, title: valCS.field };
     const valueFormat = horizontal ? ctx.ntFormatX : ctx.ntFormatY;

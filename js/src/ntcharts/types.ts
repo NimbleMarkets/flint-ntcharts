@@ -26,7 +26,10 @@ export interface NtYAxis {
   scale?: "linear" | "log";
 }
 
+export interface NtMark { id: string; fields: Record<string, unknown>; }
+
 export interface NtDataPoint {
+  mark?: NtMark;
   x?: unknown; // string | number | RFC3339 string | ms-since-epoch
   y: number;
   size?: number;
@@ -50,7 +53,7 @@ export interface NtSeries {
   y_axis?: "left" | "right"; // local ntcharts dual-Y support
 }
 
-export interface NtHeatCell { x: number; y: number; z: number; }
+export interface NtHeatCell { x: number; y: number; z: number; mark?: NtMark; }
 export interface NtHeatData {
   cells?: NtHeatCell[];
   matrix?: number[][];

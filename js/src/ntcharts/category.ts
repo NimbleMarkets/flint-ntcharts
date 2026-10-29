@@ -48,6 +48,7 @@ export function categorySeries(ctx: NtInstantiateContext): NtSeries[] {
   const facets = [ctx.channelSemantics.column, ctx.channelSemantics.row].filter(Boolean);
   const semantics = { ...ctx.channelSemantics, group: ctx.channelSemantics.group ?? ctx.channelSemantics.detail };
   const point = (row: Record<string, unknown>) => ({ ...categoryPoint(ctx, row),
+    ...(ctx.chartType === "Scatter Plot" ? { mark: ctx.mark(row) } : {}),
     ...(ctx.channelSemantics.size ? { size: Number(row[ctx.channelSemantics.size.field]) } : {}) });
   if (!facets.length) return splitSeries(ctx.table, semantics, point);
   const buckets = new Map<string, Record<string, unknown>[]>();

@@ -2,7 +2,10 @@
 
 ## Unreleased
 
- * Update the editor, browser demo dependencies and JavaScript development tools. Keep flint-chart at 0.5.1; the generated compiler bundle and reference outputs are unchanged.
+ * Add mark identities and original field metadata to bar, scatter and heatmap specs. `flint-tui` supports keyboard inspection, click selection, highlight/clear state and source-field events through the new ntcharts interaction API.
+
+ * Update flint-chart to 1.0.1 and rebuild the embedded compiler with Javy 9.1.0. The upstream upgrade alone leaves all 332 supported terminal/pixel corpus outputs unchanged from 0.5.1. Upstream browser interaction APIs are not exposed by the terminal compiler.
+ * Update the editor, browser demo dependencies and JavaScript development tools.
  * Update go-analyze/charts to v0.6.4 and report ECharts conversion errors, including unsupported stack configurations.
  * Update ntcharts to include categorical line and scatter rendering, so line, scatter, slope and strip charts show their category labels.
  * Fix raster bar, line and scatter charts not starting their value axis at zero. ECharts includes zero on a value axis unless it sets `scale: true`, but go-analyze fits the axis to the data, so a bar at the data's minimum drew as nothing. `raster.Sanitize` now gives such an axis `min: 0` when its data are all non-negative, or `max: 0` when they are all non-positive. Axes with `scale: true`, a `min` or a `max` are unchanged.

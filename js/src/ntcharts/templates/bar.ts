@@ -49,11 +49,11 @@ export const ntBarChartDef: ChartTemplateDef = {
     const series = splitSeries(table, cs, (row) => ({ y: Number(row[valCS.field]) }));
     const groupField = cs.color?.field ?? cs.group?.field;
     for (const s of series) {
-      const slots = labels.map(() => ({ y: 0 }));
+      const slots: import("../types.js").NtDataPoint[] = labels.map(() => ({ y: 0 }));
       for (const row of table) {
         const cat = String(row[catCS.field]);
         const belongs = series.length === 1 || groupField == null || String(row[groupField]) === s.name;
-        if (belongs) slots[index.get(cat)!] = { y: Number(row[valCS.field]) };
+        if (belongs) slots[index.get(cat)!] = { y: Number(row[valCS.field]), mark: ctx.mark(row) };
       }
       s.values = slots;
     }

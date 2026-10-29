@@ -175,11 +175,11 @@ the sha256 of the resulting `compile/flint.wasm` itself — enough to check whet
 committed wasm matches a given `js/` checkout without rebuilding it:
 
 ```
-javy: javy 9.0.0
-flint-chart: 0.5.1
-bundle-sha256: 91f06b82bef1e6e460b4d038932ea60e2e15595be2b35b8e3dc9cebf0bcb8155
-bundle-bytes: 232951
-wasm-sha256: b25adf3271b6d60fe1b53d86df8e79e9f25692ada9e633683a9af9e794c57c2e
+javy: javy 9.1.0
+flint-chart: 1.0.1
+bundle-sha256: d846ed73e27c6e27ee25d618fe3983a185d72e5b7ff572ff964aed6f1bc877f2
+bundle-bytes: 931641
+wasm-sha256: bf62a73e24a13d69fb4d32394ecb15e755f566992fd7933bba3f3c8331d627fe
 ```
 
 (The values above are a snapshot; the committed file is authoritative.) The bundle is small
@@ -278,6 +278,17 @@ needing a fresh document push.
 - `q` or `ctrl+c` — quit
 - `r` — flip the chart between the text and raster renderers (a chart one of them cannot draw stays as it is, with the reason on the status line)
 - `g` — switch a raster chart between Kitty graphics and glyphs
+- Arrows / Tab / Shift+Tab — inspect bar, scatter or heatmap marks; Home / End jump to the first / last mark
+- Enter / Space — toggle the inspected mark in the selection; Escape clears selection
+- Left click — select a painted mark; repeated clicks cycle overlapping observations
+
+Inspection shows original field values on the status line. Zero-height bars remain
+keyboard-inspectable. Raster images and other chart families do not yet expose
+selection. Embedders opt in with `FrameOptions{Interactive: true}` and forward
+chart-local input through `Pane.Update`; `spec.InspectionMsg` and
+`spec.SelectionMsg` carry independent snapshots of the mark IDs and field values.
+The ntcharts interaction API is currently unreleased: use the sibling checkout
+with `go work init . ../ntcharts` while developing these changes.
 
 ### Status line and error handling
 
@@ -449,7 +460,7 @@ hands off to a per-chart-type template (`js/src/ntcharts/templates/`) that fills
 `NtSpec` fields (`type`, `data.series`, `x_axis`, `y_axis`, `heat`, `options`, `theme`).
 `chart_spec.title` and `chart_spec.subtitle` pass through to `NtSpec.title` / `subtitle`.
 
-The pinned `flint-chart` version is exact (`0.5.1` in `js/package.json`), not a caret range,
+The pinned `flint-chart` version is exact (`1.0.1` in `js/package.json`), not a caret range,
 because upstream behaviour moves between minors without a type change: 0.5.1 renamed the
 categorical scheme for name-like fields (`set2` → `tableau10`), introduced the `blueorange`
 diverging scheme, and changed overflow truncation from "top N by value" to "first N in sort

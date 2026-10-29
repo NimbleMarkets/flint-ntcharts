@@ -9,19 +9,47 @@
         "values": [
           {
             "x": "B",
-            "y": 4
+            "y": 4,
+            "mark": {
+              "id": "row:{\"group\":\"B\",\"value\":4}:0",
+              "fields": {
+                "group": "B",
+                "value": 4
+              }
+            }
           },
           {
             "x": "A",
-            "y": 7
+            "y": 7,
+            "mark": {
+              "id": "row:{\"group\":\"A\",\"value\":7}:0",
+              "fields": {
+                "group": "A",
+                "value": 7
+              }
+            }
           },
           {
             "x": "B",
-            "y": 8
+            "y": 8,
+            "mark": {
+              "id": "row:{\"group\":\"B\",\"value\":8}:0",
+              "fields": {
+                "group": "B",
+                "value": 8
+              }
+            }
           },
           {
             "x": "C",
-            "y": 2
+            "y": 2,
+            "mark": {
+              "id": "row:{\"group\":\"C\",\"value\":2}:0",
+              "fields": {
+                "group": "C",
+                "value": 2
+              }
+            }
           }
         ]
       }

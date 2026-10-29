@@ -1,3 +1,4 @@
+import { markResolver } from "./marks.js";
 import {
   resolveChannelSemantics, computeZeroDecision, convertTemporalData,
   computeChannelBudgets, filterOverflow, computeLayout,
@@ -10,7 +11,7 @@ import type {
 import { ntGetTemplateDef, ntSupportedChartTypes } from "./templates/index.js";
 import { resolveBaseSizeShim, deriveStretchCapsShim, applyAggregationShim } from "./shims.js";
 import { formatSpecToNt, d3TimeToGoLayout } from "./format.js";
-import type { NtSpec, NtSpecOut, NtFormat } from "./types.js";
+import type { NtSpec, NtSpecOut, NtFormat, NtMark } from "./types.js";
 
 // maxStretch: 1 — terminal charts must not exceed the requested base size
 // (terminal cells are a fixed budget, not a freely growable canvas like
@@ -41,6 +42,7 @@ export interface NtInstantiateContext {
   emit: NtSpec;               // template fills this in
   warn: (w: ChartWarning) => void;
   semanticTypes: ChartAssemblyInput["semantic_types"];
+  mark: (row: Record<string, unknown>) => NtMark | undefined;
   ntFormatX?: NtFormat;       // pre-translated axis formats
   ntFormatY?: NtFormat;
 }
@@ -142,6 +144,7 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
     channelSemantics, layout, table: overflow.filteredData, encodings,
     chartProperties: input.chart_spec.chartProperties, canvasSize: baseSize,
     chartType: template.chart, emit, warn, ntFormatX, ntFormatY, semanticTypes,
+    mark: markResolver(data, convertedData),
   };
   template.instantiate(emit as any, ctx as any);
   applyLogScale(emit, input.chart_spec.chartProperties, channelSemantics, warn);

@@ -38,6 +38,7 @@ export const ntHeatmapDef: ChartTemplateDef = {
     const zField = cs.color!.field;
     emit.heat = {
       cells: table.map((row) => ({
+        mark: ctx.mark(row),
         x: xi.get(String(row[cs.x!.field]))!,
         y: yi.get(String(row[cs.y!.field]))!,
         z: Number(row[zField]),

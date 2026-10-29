@@ -28,7 +28,7 @@ export const ntScatterPlotDef: ChartTemplateDef = {
 
     const sizeField = cs.size?.field;
     emit.data.series = splitSeries(table, cs, (row) => {
-      const p: any = { x: Number(row[cs.x!.field]), y: Number(row[cs.y!.field]) };
+      const p: any = { mark: ctx.mark(row), x: Number(row[cs.x!.field]), y: Number(row[cs.y!.field]) };
       if (sizeField != null) p.size = Number(row[sizeField]);
       return p;
     });

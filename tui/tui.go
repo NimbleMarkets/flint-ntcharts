@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -84,8 +85,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.notice = ""
 		if msg.err == nil {
 			// errors keep the last good chart
-			return m, m.pane.Apply(Frame{Text: msg.view, Image: msg.img})
+			return m, m.pane.Apply(Frame{Text: msg.view, Image: msg.img, Interactive: msg.interactive})
 		}
+		return m, nil
+	case spec.InspectionMsg:
+		fields, _ := json.Marshal(msg.Mark.Fields)
+		m.notice = "inspect: " + string(fields) + " · enter selects · esc clears"
+		return m, nil
+	case spec.SelectionMsg:
+		m.notice = fmt.Sprintf("%d selected · arrows inspect · enter toggles · esc clears", len(msg.Marks))
 		return m, nil
 	case SourceErrMsg:
 		m.err = msg.Err
@@ -122,7 +130,7 @@ func (m Model) rerenderCmd() tea.Cmd {
 	compiler, raw, gen := m.compiler, m.raw, m.gen
 	w, h := m.width, m.height-1 // reserve the status line
 	cellW, cellH := m.pane.CellPixelSize()
-	opts := FrameOptions{CellW: cellW, CellH: cellH, Renderer: m.renderer}
+	opts := FrameOptions{CellW: cellW, CellH: cellH, Renderer: m.renderer, Interactive: true}
 	return func() tea.Msg {
 		msg := renderDoc(compiler, raw, w, h, opts)
 		msg.gen = gen
@@ -152,6 +160,7 @@ func (m Model) View() tea.View {
 	}
 	v := tea.NewView(strings.Join(lines, "\n") + "\n" + m.statusLine())
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 

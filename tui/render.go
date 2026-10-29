@@ -49,11 +49,12 @@ func sniff(raw []byte) (docKind, error) {
 // result back to the generation of the model that requested it (see rerenderCmd
 // in tui.go); Update drops stale results from superseded requests.
 type renderedMsg struct {
-	view     string
-	img      image.Image // set instead of view by a raster render
-	warnings []envelope.Warning
-	err      error
-	gen      int
+	view        string
+	interactive *spec.InteractiveModel
+	img         image.Image // set instead of view by a raster render
+	warnings    []envelope.Warning
+	err         error
+	gen         int
 }
 
 type viewer interface{ View() string }
@@ -133,6 +134,13 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 	if err := s.Validate(); err != nil {
 		return renderedMsg{err: err}
 	}
+	if opts.Interactive && (s.Type == spec.ChartTypeBar || s.Type == spec.ChartTypeScatter || s.Type == spec.ChartTypeHeatmap) && !spec.IsCategoricalCombo(s) {
+		model, err := spec.BuildInteractive(s)
+		if err != nil {
+			return renderedMsg{err: err}
+		}
+		return renderedMsg{view: model.View(), interactive: model, warnings: warnings}
+	}
 	model, err := spec.Build(s)
 	if err != nil {
 		return renderedMsg{err: err}
@@ -159,6 +167,10 @@ func Render(c Compiler, raw []byte, w, h int) (view string, warnings []envelope.
 
 // FrameOptions says how RenderFrame draws.
 type FrameOptions struct {
+	// Interactive retains a selectable text chart in Frame.Interactive.
+	// The host forwards chart-local input through Pane.Update.
+	Interactive bool
+
 	// CellW and CellH are the terminal cell size in pixels. 0 means "this host
 	// cannot show images", and a raster document renders as text.
 	CellW, CellH int
@@ -178,7 +190,7 @@ func RenderFrame(c Compiler, raw []byte, w, h int, opts FrameOptions) (Frame, er
 	if m.err != nil {
 		return Frame{}, m.err
 	}
-	return Frame{Text: m.view, Image: m.img, Warnings: m.warnings}, nil
+	return Frame{Text: m.view, Image: m.img, Interactive: m.interactive, Warnings: m.warnings}, nil
 }
 
 // ToggleRenderer returns the renderer override that flips the chart on screen:

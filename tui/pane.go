@@ -9,15 +9,18 @@ import (
 
 	"github.com/NimbleMarkets/flint-ntcharts/envelope"
 	"github.com/NimbleMarkets/ntcharts/v2/picture"
+	"github.com/NimbleMarkets/ntcharts/v2/spec"
 )
 
 // Frame is one rendered chart: terminal text from the text renderer, or an
 // image from the raster renderer for a [Pane] to place. Exactly one of Text
 // and Image is set.
 type Frame struct {
-	Text     string
-	Image    image.Image
-	Warnings []envelope.Warning
+	// Interactive is optional retained state for a text chart.
+	Interactive *spec.InteractiveModel
+	Text        string
+	Image       image.Image
+	Warnings    []envelope.Warning
 }
 
 // Pane shows the chart area of a viewer. It holds the latest [Frame] and draws
@@ -33,10 +36,11 @@ type Frame struct {
 // A Pane is a value, like the models that hold it: keep the one Apply and
 // Update return changes to.
 type Pane struct {
-	pic       picture.Model
-	text      string
-	hasImage  bool
-	modeFixed bool // the user chose a mode; stop following the capability probe
+	interactive *spec.InteractiveModel
+	pic         picture.Model
+	text        string
+	hasImage    bool
+	modeFixed   bool // the user chose a mode; stop following the capability probe
 }
 
 // NewPane returns an empty pane in glyph mode.
@@ -77,6 +81,23 @@ func (p *Pane) SetSize(cols, rows int) tea.Cmd { return p.pic.SetSize(cols, rows
 
 // Apply makes f the pane's content. A text frame clears any image.
 func (p *Pane) Apply(f Frame) tea.Cmd {
+	if f.Interactive != nil && p.interactive != nil {
+		available := map[string]bool{}
+		for _, mark := range f.Interactive.Marks() {
+			available[mark.ID] = true
+		}
+		var ids []string
+		for _, mark := range p.interactive.Selection().Marks {
+			if available[mark.ID] {
+				ids = append(ids, mark.ID)
+			}
+		}
+		_, _ = f.Interactive.Highlight(ids...)
+		if mark, ok := p.interactive.Focused(); ok && available[mark.ID] {
+			_, _ = f.Interactive.Inspect(mark.ID)
+		}
+	}
+	p.interactive = f.Interactive
 	if f.Image != nil {
 		p.hasImage = true
 		return p.pic.SetImage(f.Image)
@@ -120,6 +141,12 @@ func (p *Pane) Toggle() (tea.Cmd, string) {
 // Kitty frames. Forward every message the host does not consume.
 func (p *Pane) Update(msg tea.Msg) tea.Cmd {
 	cmds := []tea.Cmd{p.pic.Update(msg)}
+	if p.interactive != nil && !p.hasImage {
+		// Host layout sizes the chart; terminal WindowSizeMsg is not pane-local.
+		if _, resize := msg.(tea.WindowSizeMsg); !resize {
+			cmds = append(cmds, p.interactive.Update(msg))
+		}
+	}
 	if !p.modeFixed && p.pic.Mode() == picture.PictureGlyph && picture.KittySupported() == picture.KittyCapabilitySupported {
 		cmds = append(cmds, p.pic.Toggle())
 	}
@@ -130,6 +157,9 @@ func (p *Pane) Update(msg tea.Msg) tea.Cmd {
 func (p *Pane) View() string {
 	if p.hasImage {
 		return strings.TrimRight(p.pic.View().Content, "\n")
+	}
+	if p.interactive != nil {
+		return p.interactive.View()
 	}
 	return p.text
 }

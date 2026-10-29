@@ -8,13 +8,37 @@
         "name": "EMEA",
         "values": [
           {
-            "y": 320
+            "y": 320,
+            "mark": {
+              "id": "row:{\"quarter\":\"Q1\",\"region\":\"EMEA\",\"sales\":320}:0",
+              "fields": {
+                "quarter": "Q1",
+                "region": "EMEA",
+                "sales": 320
+              }
+            }
           },
           {
-            "y": 380
+            "y": 380,
+            "mark": {
+              "id": "row:{\"quarter\":\"Q2\",\"region\":\"EMEA\",\"sales\":380}:0",
+              "fields": {
+                "quarter": "Q2",
+                "region": "EMEA",
+                "sales": 380
+              }
+            }
           },
           {
-            "y": 295
+            "y": 295,
+            "mark": {
+              "id": "row:{\"quarter\":\"Q3\",\"region\":\"EMEA\",\"sales\":295}:0",
+              "fields": {
+                "quarter": "Q3",
+                "region": "EMEA",
+                "sales": 295
+              }
+            }
           }
         ],
         "color": "#4e79a7"
@@ -23,13 +47,37 @@
         "name": "APAC",
         "values": [
           {
-            "y": 210
+            "y": 210,
+            "mark": {
+              "id": "row:{\"quarter\":\"Q1\",\"region\":\"APAC\",\"sales\":210}:0",
+              "fields": {
+                "quarter": "Q1",
+                "region": "APAC",
+                "sales": 210
+              }
+            }
           },
           {
-            "y": 260
+            "y": 260,
+            "mark": {
+              "id": "row:{\"quarter\":\"Q2\",\"region\":\"APAC\",\"sales\":260}:0",
+              "fields": {
+                "quarter": "Q2",
+                "region": "APAC",
+                "sales": 260
+              }
+            }
           },
           {
-            "y": 310
+            "y": 310,
+            "mark": {
+              "id": "row:{\"quarter\":\"Q3\",\"region\":\"APAC\",\"sales\":310}:0",
+              "fields": {
+                "quarter": "Q3",
+                "region": "APAC",
+                "sales": 310
+              }
+            }
           }
         ],
         "color": "#f28e2c"

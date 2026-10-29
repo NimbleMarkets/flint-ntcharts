@@ -8,16 +8,44 @@
         "name": "revenue",
         "values": [
           {
-            "y": 1250000
+            "y": 1250000,
+            "mark": {
+              "id": "row:{\"product\":\"Widgets\",\"revenue\":1250000}:0",
+              "fields": {
+                "product": "Widgets",
+                "revenue": 1250000
+              }
+            }
           },
           {
-            "y": 872500
+            "y": 872500,
+            "mark": {
+              "id": "row:{\"product\":\"Gadgets\",\"revenue\":872500}:0",
+              "fields": {
+                "product": "Gadgets",
+                "revenue": 872500
+              }
+            }
           },
           {
-            "y": 431200
+            "y": 431200,
+            "mark": {
+              "id": "row:{\"product\":\"Gizmos\",\"revenue\":431200}:0",
+              "fields": {
+                "product": "Gizmos",
+                "revenue": 431200
+              }
+            }
           },
           {
-            "y": 2103000
+            "y": 2103000,
+            "mark": {
+              "id": "row:{\"product\":\"Doodads\",\"revenue\":2103000}:0",
+              "fields": {
+                "product": "Doodads",
+                "revenue": 2103000
+              }
+            }
           }
         ]
       }

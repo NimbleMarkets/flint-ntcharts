@@ -37,6 +37,6 @@ require (
 )
 
 require (
-	github.com/NimbleMarkets/ntcharts/v2 v2.9.0
+	github.com/NimbleMarkets/ntcharts/v2 v2.9.1-0.20261109205541-9eacf327e824
 	golang.org/x/sys v0.49.0 // indirect
 )

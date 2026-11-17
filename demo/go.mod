@@ -6,7 +6,7 @@ require (
 	github.com/NimbleMarkets/booba-shim v0.5.0
 	github.com/NimbleMarkets/flint-ntcharts v0.3.1
 	github.com/NimbleMarkets/go-booba v0.10.7
-	github.com/NimbleMarkets/ntcharts/v2 v2.9.0
+	github.com/NimbleMarkets/ntcharts/v2 v2.9.1-0.20261109205541-9eacf327e824
 )
 
 require (

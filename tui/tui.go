@@ -160,7 +160,11 @@ func (m Model) View() tea.View {
 	}
 	v := tea.NewView(strings.Join(lines, "\n") + "\n" + m.statusLine())
 	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
+	if !m.waiting && m.pane.Interactive() {
+		// Capture the mouse only for a chart that uses it; otherwise leave the
+		// terminal's own text selection alone.
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 

@@ -73,6 +73,11 @@ func (p *Pane) CellPixelSize() (w, h int) { return p.pic.CellPixelSize() }
 // HasImage reports whether the pane is showing an image, not text.
 func (p *Pane) HasImage() bool { return p.hasImage }
 
+// Interactive reports whether the pane is showing a selectable text chart,
+// which takes mouse and key input through Update. A host need not capture the
+// mouse for any other content.
+func (p *Pane) Interactive() bool { return p.interactive != nil && !p.hasImage }
+
 // Mode reports whether images are drawn with Kitty graphics or glyphs.
 func (p *Pane) Mode() picture.PictureMode { return p.pic.Mode() }
 
@@ -141,7 +146,7 @@ func (p *Pane) Toggle() (tea.Cmd, string) {
 // Kitty frames. Forward every message the host does not consume.
 func (p *Pane) Update(msg tea.Msg) tea.Cmd {
 	cmds := []tea.Cmd{p.pic.Update(msg)}
-	if p.interactive != nil && !p.hasImage {
+	if p.Interactive() {
 		// Host layout sizes the chart; terminal WindowSizeMsg is not pane-local.
 		if _, resize := msg.(tea.WindowSizeMsg); !resize {
 			cmds = append(cmds, p.interactive.Update(msg))

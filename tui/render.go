@@ -136,10 +136,13 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 	}
 	if opts.Interactive && (s.Type == spec.ChartTypeBar || s.Type == spec.ChartTypeScatter || s.Type == spec.ChartTypeHeatmap) && !spec.IsCategoricalCombo(s) {
 		model, err := spec.BuildInteractive(s)
-		if err != nil {
-			return renderedMsg{err: err}
+		if err == nil {
+			return renderedMsg{view: model.View(), interactive: model, warnings: warnings}
 		}
-		return renderedMsg{view: model.View(), interactive: model, warnings: warnings}
+		// Selection is an extra: a spec whose marks cannot be selected (missing
+		// or repeated mark IDs, say) still draws as a plain chart below.
+		warnings = append(warnings, envelope.Warning{Severity: "info", Code: "interaction-unavailable",
+			Message: "this chart cannot be made selectable (" + err.Error() + "); showing it without selection"})
 	}
 	model, err := spec.Build(s)
 	if err != nil {
@@ -168,7 +171,9 @@ func Render(c Compiler, raw []byte, w, h int) (view string, warnings []envelope.
 // FrameOptions says how RenderFrame draws.
 type FrameOptions struct {
 	// Interactive retains a selectable text chart in Frame.Interactive.
-	// The host forwards chart-local input through Pane.Update.
+	// The host forwards chart-local input through Pane.Update. A chart that
+	// cannot be made selectable comes back as plain text, with an
+	// interaction-unavailable warning.
 	Interactive bool
 
 	// CellW and CellH are the terminal cell size in pixels. 0 means "this host

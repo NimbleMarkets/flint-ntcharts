@@ -10,7 +10,7 @@
           {
             "y": 320,
             "mark": {
-              "id": "row:{\"quarter\":\"Q1\",\"region\":\"EMEA\",\"sales\":320}:0",
+              "id": "row:cj10fchp96:0",
               "fields": {
                 "quarter": "Q1",
                 "region": "EMEA",
@@ -21,7 +21,7 @@
           {
             "y": 380,
             "mark": {
-              "id": "row:{\"quarter\":\"Q2\",\"region\":\"EMEA\",\"sales\":380}:0",
+              "id": "row:25gknx03cuh:0",
               "fields": {
                 "quarter": "Q2",
                 "region": "EMEA",
@@ -32,7 +32,7 @@
           {
             "y": 295,
             "mark": {
-              "id": "row:{\"quarter\":\"Q3\",\"region\":\"EMEA\",\"sales\":295}:0",
+              "id": "row:1x47g792tfb:0",
               "fields": {
                 "quarter": "Q3",
                 "region": "EMEA",
@@ -49,7 +49,7 @@
           {
             "y": 210,
             "mark": {
-              "id": "row:{\"quarter\":\"Q1\",\"region\":\"APAC\",\"sales\":210}:0",
+              "id": "row:lapwkau0ov:0",
               "fields": {
                 "quarter": "Q1",
                 "region": "APAC",
@@ -60,7 +60,7 @@
           {
             "y": 260,
             "mark": {
-              "id": "row:{\"quarter\":\"Q2\",\"region\":\"APAC\",\"sales\":260}:0",
+              "id": "row:1j4jelspuzb:0",
               "fields": {
                 "quarter": "Q2",
                 "region": "APAC",
@@ -71,7 +71,7 @@
           {
             "y": 310,
             "mark": {
-              "id": "row:{\"quarter\":\"Q3\",\"region\":\"APAC\",\"sales\":310}:0",
+              "id": "row:16rxprdyug9:0",
               "fields": {
                 "quarter": "Q3",
                 "region": "APAC",

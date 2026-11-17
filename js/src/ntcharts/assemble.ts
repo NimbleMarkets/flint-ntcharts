@@ -9,7 +9,7 @@ import type {
   LayoutResult, AssembleOptions, LayoutDeclaration,
 } from "flint-chart/core";
 import { ntGetTemplateDef, ntSupportedChartTypes } from "./templates/index.js";
-import { resolveBaseSizeShim, deriveStretchCapsShim, applyAggregationShim } from "./shims.js";
+import { resolveBaseSizeShim, deriveStretchCapsShim, applyAggregationShim, aggregationGroupFields } from "./shims.js";
 import { formatSpecToNt, d3TimeToGoLayout } from "./format.js";
 import type { NtSpec, NtSpecOut, NtFormat, NtMark } from "./types.js";
 
@@ -144,7 +144,8 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
     channelSemantics, layout, table: overflow.filteredData, encodings,
     chartProperties: input.chart_spec.chartProperties, canvasSize: baseSize,
     chartType: template.chart, emit, warn, ntFormatX, ntFormatY, semanticTypes,
-    mark: markResolver(data, convertedData),
+    // An aggregated mark is identified by what it groups, not by its value.
+    mark: markResolver(data, convertedData, aggregationGroupFields(encodings)),
   };
   template.instantiate(emit as any, ctx as any);
   applyLogScale(emit, input.chart_spec.chartProperties, channelSemantics, warn);

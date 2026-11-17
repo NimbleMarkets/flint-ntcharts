@@ -10,7 +10,7 @@
           {
             "y": 1250000,
             "mark": {
-              "id": "row:{\"product\":\"Widgets\",\"revenue\":1250000}:0",
+              "id": "row:tz1k6j427c:0",
               "fields": {
                 "product": "Widgets",
                 "revenue": 1250000
@@ -20,7 +20,7 @@
           {
             "y": 872500,
             "mark": {
-              "id": "row:{\"product\":\"Gadgets\",\"revenue\":872500}:0",
+              "id": "row:1qmbget7wf6:0",
               "fields": {
                 "product": "Gadgets",
                 "revenue": 872500
@@ -30,7 +30,7 @@
           {
             "y": 431200,
             "mark": {
-              "id": "row:{\"product\":\"Gizmos\",\"revenue\":431200}:0",
+              "id": "row:qr06uppav8:0",
               "fields": {
                 "product": "Gizmos",
                 "revenue": 431200
@@ -40,7 +40,7 @@
           {
             "y": 2103000,
             "mark": {
-              "id": "row:{\"product\":\"Doodads\",\"revenue\":2103000}:0",
+              "id": "row:8oagz43jfi:0",
               "fields": {
                 "product": "Doodads",
                 "revenue": 2103000

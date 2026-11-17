@@ -58,6 +58,10 @@ const AGGS: Record<string, (vals: number[]) => number> = {
 // `{}`) rather than mutating the original row array, so that is not a
 // divergence — the real differences are:
 //
+//   - Row contents: like upstream, an aggregated row holds only the encoded
+//     fields: the grouping fields and the aggregates. A field no encoding
+//     names varies within a group, so no single value of it describes the
+//     aggregate.
 //   - Derived-column contract: upstream writes the aggregated value into a
 //     new column named `${field}_${op}` (`_count` for the `count` op) AND
 //     keeps the original `field` populated with the same value (for
@@ -80,6 +84,15 @@ const AGGS: Record<string, (vals: number[]) => number> = {
 // upstream's behavior for a genuinely empty aggregate bucket (e.g. a
 // declared category with zero matching rows) is unverified against this
 // implementation.
+// aggregationGroupFields returns the fields aggregated rows are grouped by,
+// or undefined when no encoding aggregates. Each aggregated row has a distinct
+// combination of them, so they identify it.
+export function aggregationGroupFields(encodings: Record<string, ChartEncoding | undefined>): string[] | undefined {
+  const entries = Object.values(encodings).filter((e): e is ChartEncoding => !!e && !!(e as any).field);
+  if (!entries.some((e) => (e as any).aggregate)) return undefined;
+  return [...new Set(entries.filter((e) => !(e as any).aggregate).map((e) => (e as any).field as string))];
+}
+
 export function applyAggregationShim(
   encodings: Record<string, ChartEncoding | undefined>, rows: Row[],
 ): Row[] {
@@ -94,7 +107,8 @@ export function applyAggregationShim(
   }
   const out: Row[] = [];
   for (const bucket of groups.values()) {
-    const merged: Row = { ...bucket[0] };
+    const merged: Row = {};
+    for (const f of groupFields) if (f in bucket[0]) merged[f] = bucket[0][f];
     for (const enc of aggFields) {
       const field = (enc as any).field as string;
       const op = (enc as any).aggregate as string;

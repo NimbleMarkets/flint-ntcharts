@@ -9,7 +9,7 @@
         "values": [
           {
             "mark": {
-              "id": "row:{\"mpg\":31.5,\"origin\":\"Japan\",\"weight\":2100}:0",
+              "id": "row:2aruhybq9pt:0",
               "fields": {
                 "weight": 2100,
                 "mpg": 31.5,
@@ -21,7 +21,7 @@
           },
           {
             "mark": {
-              "id": "row:{\"mpg\":33.1,\"origin\":\"Japan\",\"weight\":1980}:0",
+              "id": "row:1uiex8rflf4:0",
               "fields": {
                 "weight": 1980,
                 "mpg": 33.1,
@@ -39,7 +39,7 @@
         "values": [
           {
             "mark": {
-              "id": "row:{\"mpg\":24,\"origin\":\"USA\",\"weight\":2875}:0",
+              "id": "row:24kyall1wka:0",
               "fields": {
                 "weight": 2875,
                 "mpg": 24,
@@ -51,7 +51,7 @@
           },
           {
             "mark": {
-              "id": "row:{\"mpg\":19.2,\"origin\":\"USA\",\"weight\":3200}:0",
+              "id": "row:q80qcl46i9:0",
               "fields": {
                 "weight": 3200,
                 "mpg": 19.2,
@@ -63,7 +63,7 @@
           },
           {
             "mark": {
-              "id": "row:{\"mpg\":16.5,\"origin\":\"USA\",\"weight\":3600}:0",
+              "id": "row:mt72zaenhl:0",
               "fields": {
                 "weight": 3600,
                 "mpg": 16.5,
@@ -81,7 +81,7 @@
         "values": [
           {
             "mark": {
-              "id": "row:{\"mpg\":27.8,\"origin\":\"Germany\",\"weight\":2450}:0",
+              "id": "row:bhpw7teb6n:0",
               "fields": {
                 "weight": 2450,
                 "mpg": 27.8,

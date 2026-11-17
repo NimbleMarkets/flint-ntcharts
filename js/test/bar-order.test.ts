@@ -88,4 +88,12 @@ describe("bar category order matches Flint ECharts", () => {
   it("orders lollipop categories through the shared bar template", () => {
     compare(input(compass,false,"Lollipop Chart"),["North","East","South","West"]);
   });
+  for (const sort of ["value-asc", "value-desc"]) it(`sorts a null category by its own total (${sort})`, () => {
+    const doc = input([{region:"North",revenue:5},{region:null,revenue:50},{region:"South",revenue:20}] as any);
+    doc.chart_spec.chartProperties = { sort };
+    const text = JSON.parse(compileToNtSpec(JSON.stringify(doc))).spec;
+    const expected = sort === "value-desc" ? [50,20,5] : [5,20,50];
+    expect(text.data.series[0].values.map((p: any) => p.y)).toEqual(expected);
+    expect(text.x_axis.labels).toEqual(sort === "value-desc" ? ["null","South","North"] : ["North","South","null"]);
+  });
 });

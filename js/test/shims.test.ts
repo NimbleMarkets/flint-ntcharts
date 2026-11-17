@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveBaseSizeShim, deriveStretchCapsShim, applyAggregationShim } from "../src/ntcharts/shims.js";
+import { resolveBaseSizeShim, deriveStretchCapsShim, applyAggregationShim, aggregationGroupFields } from "../src/ntcharts/shims.js";
 
 describe("shims", () => {
   it("resolveBaseSizeShim defaults and clamps to ceiling", () => {
@@ -35,5 +35,12 @@ describe("shims", () => {
     expect(applyAggregationShim(encodings as any, rows)).toEqual([
       { cat: "a", id: 2 }, { cat: "b", id: 1 },
     ]);
+  });
+  it("keeps only encoded fields in an aggregated row", () => {
+    const rows = [{ cat: "a", id: "x1", v: 1 }, { cat: "a", id: "x2", v: 2 }];
+    const encodings = { x: { field: "cat" }, y: { field: "v", aggregate: "sum" } };
+    expect(applyAggregationShim(encodings as any, rows)).toEqual([{ cat: "a", v: 3 }]);
+    expect(aggregationGroupFields(encodings as any)).toEqual(["cat"]);
+    expect(aggregationGroupFields({ x: { field: "cat" }, y: { field: "v" } } as any)).toBeUndefined();
   });
 });

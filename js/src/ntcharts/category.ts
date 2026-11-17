@@ -32,7 +32,7 @@ export function orderBarCategories(labels: string[], ctx: NtInstantiateContext, 
   const totals = new Map<string, number>();
   for (const row of ctx.table) {
     const value = Number(row[valueField]);
-    const category = String(row[categoryField] ?? "");
+    const category = String(row[categoryField]); // as the templates label it: null is "null"
     if (Number.isFinite(value)) totals.set(category, (totals.get(category) ?? 0) + value);
   }
   const direction = encoding.sortOrder === "ascending" ? 1 : -1;

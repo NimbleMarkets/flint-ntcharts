@@ -35,4 +35,35 @@ describe("semantic mark metadata", () => {
     expect(points.filter(p=>p.mark)).toHaveLength(2);
     expect(points.filter(p=>!p.mark).every(p=>p.y===0)).toBe(true);
   });
+  it("describes an aggregated bar by its group, not by a contributing row", () => {
+    const orders = [
+      {region:"North",order_id:"o1",date:"2026-01-01",revenue:10},
+      {region:"South",order_id:"o2",date:"2026-01-02",revenue:5},
+      {region:"North",order_id:"o3",date:"2026-01-03",revenue:20},
+    ];
+    const run = (values: typeof orders) => assembleNtcharts({data:{values},chart_spec:{chartType:"Bar Chart",
+      encodings:{x:{field:"region"},y:{field:"revenue",aggregate:"sum"}}}} as any).data.series[0].values!.map(p=>p.mark!);
+    const marks = run(orders);
+    expect(marks.map(m=>m.fields)).toEqual([{region:"North",revenue:30},{region:"South",revenue:5}]);
+    // Neither the row order nor a changed total gives the bar a new identity.
+    const later = run([...orders].reverse().map(o=>({...o,revenue:o.revenue+1})));
+    const id = (ms: typeof marks, region: string) => ms.find(m=>m.fields.region===region)!.id;
+    expect(id(later,"North")).toBe(id(marks,"North"));
+    expect(id(later,"South")).toBe(id(marks,"South"));
+    expect(id(marks,"North")).not.toBe(id(marks,"South"));
+  });
+  it("keeps IDs short however wide the row", () => {
+    const row = Object.fromEntries(Array.from({length:200},(_,i)=>[`field_${i}`,"x".repeat(50)]));
+    const resolve = markResolver([row],[row]);
+    expect(resolve(row)!.id.length).toBeLessThan(32);
+    expect(resolve(row)!.fields).toEqual(row);
+  });
+  it("does no work until a mark is asked for", () => {
+    let reads = 0;
+    const row = Object.defineProperty({} as Record<string, unknown>, "v", { enumerable: true, get: () => { reads++; return 1; } });
+    const resolve = markResolver([row],[row]);
+    expect(reads).toBe(0);
+    expect(resolve(row)!.fields).toEqual({v:1});
+    expect(reads).toBeGreaterThan(0);
+  });
 });

@@ -11,7 +11,7 @@
             "x": "B",
             "y": 4,
             "mark": {
-              "id": "row:{\"group\":\"B\",\"value\":4}:0",
+              "id": "row:2bnv57se3wj:0",
               "fields": {
                 "group": "B",
                 "value": 4
@@ -22,7 +22,7 @@
             "x": "A",
             "y": 7,
             "mark": {
-              "id": "row:{\"group\":\"A\",\"value\":7}:0",
+              "id": "row:8byy1krdr8:0",
               "fields": {
                 "group": "A",
                 "value": 7
@@ -33,7 +33,7 @@
             "x": "B",
             "y": 8,
             "mark": {
-              "id": "row:{\"group\":\"B\",\"value\":8}:0",
+              "id": "row:24bsliyp28j:0",
               "fields": {
                 "group": "B",
                 "value": 8
@@ -44,7 +44,7 @@
             "x": "C",
             "y": 2,
             "mark": {
-              "id": "row:{\"group\":\"C\",\"value\":2}:0",
+              "id": "row:1hvozqpb2zh:0",
               "fields": {
                 "group": "C",
                 "value": 2

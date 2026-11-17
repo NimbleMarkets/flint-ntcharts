@@ -3,6 +3,7 @@ package raster
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"reflect"
 	"strings"
@@ -174,13 +175,18 @@ func TestSanitizeTimeAxisBecomesCategories(t *testing.T) {
 		t.Fatalf("time formatter kept: %v", f)
 	}
 	series := got["series"].([]any)
-	for i, want := range [][]any{{215.0, 131.0, nil}, {88.4, nil, 7.0}} {
+	// Series b has no point on 2026-06-30. Its line passes through there, 91
+	// of the 183.5 days from its first point to its last.
+	bridged := 88.4 + 91/183.5*(7-88.4)
+	for i, want := range [][]any{{215.0, 131.0, nil}, {88.4, bridged, 7.0}} {
 		data := series[i].(map[string]any)["data"].([]any)
 		if len(data) != len(want) {
 			t.Fatalf("series %d data %v, want %v", i, data, want)
 		}
 		for j := range want {
-			if data[j] != want[j] {
+			got, isNum := data[j].(float64)
+			w, wantNum := want[j].(float64)
+			if isNum != wantNum || math.Abs(got-w) > 1e-9 {
 				t.Fatalf("series %d data %v, want %v", i, data, want)
 			}
 		}
@@ -205,7 +211,14 @@ func TestSanitizeTimeAxisPreservesRepeatedObservations(t *testing.T) {
 				t.Fatalf("labels %v, want %v", labels, wantLabels)
 			}
 			series := got["series"].([]any)
-			for i, want := range [][]any{{10.0, 20.0, 30.0, nil, nil}, {40.0, nil, 50.0, 60.0, 70.0}} {
+			// The second series has one point on 2026-03-31, where the first
+			// has two. A scatter leaves the spare slot empty; a line passes
+			// through it.
+			var spare any
+			if kind == "line" {
+				spare = 40.0
+			}
+			for i, want := range [][]any{{10.0, 20.0, 30.0, nil, nil}, {40.0, spare, 50.0, 60.0, 70.0}} {
 				if data := series[i].(map[string]any)["data"]; !reflect.DeepEqual(data, want) {
 					t.Fatalf("series %d data %v, want %v", i, data, want)
 				}
@@ -214,6 +227,55 @@ func TestSanitizeTimeAxisPreservesRepeatedObservations(t *testing.T) {
 				t.Fatalf("render repeated timestamps: %v", err)
 			}
 		})
+	}
+}
+
+// Lines sampled at different times share no category. Each must still be
+// drawn as a line, so the slots between a series' own points carry the value
+// its segment has there; an explicit null and the ends stay gaps.
+func TestSanitizeTimeAxisBridgesInterleavedLines(t *testing.T) {
+	in := `{"xAxis":{"type":"time"},"yAxis":{"type":"value"},"series":[` +
+		`{"type":"line","name":"a","data":[["2026-01-01",10],["2026-01-03",30],["2026-01-05",50]]},` +
+		`{"type":"line","name":"b","data":[["2026-01-02",2],["2026-01-04",null],["2026-01-06",6]]},` +
+		`{"type":"scatter","name":"c","data":[["2026-01-01",1],["2026-01-06",1]]}]}`
+	out := Sanitize([]byte(in))
+	series := decode(t, out)["series"].([]any)
+	for i, want := range [][]any{
+		{10.0, 20.0, 30.0, 40.0, 50.0, nil},
+		{nil, 2.0, nil, nil, nil, 6.0}, // its own null breaks the line
+		{1.0, nil, nil, nil, nil, 1.0}, // a scatter has nothing to connect
+	} {
+		if data := series[i].(map[string]any)["data"]; !reflect.DeepEqual(data, want) {
+			t.Errorf("series %d data %v, want %v", i, data, want)
+		}
+	}
+	if _, err := Render([]byte(in), 640, 400); err != nil {
+		t.Fatalf("render interleaved lines: %v", err)
+	}
+}
+
+// A point wrapped in an object is the same point. One whose time cannot be
+// read is dropped, not drawn at its value's "time".
+func TestSanitizeTimeAxisPointShapes(t *testing.T) {
+	in := `{"xAxis":{"type":"time"},"yAxis":{"type":"value"},"series":[{"type":"line","data":[` +
+		`{"value":["2026-01-01",5],"itemStyle":{"color":"red"}},["01/05/2026",42],["2026-01-02",7]]}]}`
+	got := decode(t, Sanitize([]byte(in)))
+	if labels, want := got["xAxis"].(map[string]any)["data"], []any{"2026-01-01", "2026-01-02"}; !reflect.DeepEqual(labels, want) {
+		t.Fatalf("labels %v, want %v", labels, want)
+	}
+	data := got["series"].([]any)[0].(map[string]any)["data"]
+	if want := []any{5.0, 7.0}; !reflect.DeepEqual(data, want) {
+		t.Fatalf("data %v, want %v", data, want)
+	}
+}
+
+// Off a time axis, a wrapped point is cut down to its numbers like a bare one.
+func TestSanitizeWrappedPoints(t *testing.T) {
+	in := `{"xAxis":{"type":"value"},"yAxis":{"type":"value"},"series":[{"type":"scatter","data":[{"value":[1,2,"group"],"name":"p"}]}]}`
+	got := decode(t, Sanitize([]byte(in)))
+	item := got["series"].([]any)[0].(map[string]any)["data"].([]any)[0].(map[string]any)
+	if want := []any{1.0, 2.0}; !reflect.DeepEqual(item["value"], want) || item["name"] != "p" {
+		t.Fatalf("item %v", item)
 	}
 }
 

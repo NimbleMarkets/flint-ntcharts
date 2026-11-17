@@ -128,9 +128,13 @@ func renderPNG(option []byte, w, h int) (buf []byte, err error) {
 
 // restoreCandlesticks gives each candlestick series in opt its OHLC data.
 //
-// go-analyze now converts full OHLC tuples itself, but treats malformed short
-// tuples as flat candles. Keep our stricter four-value validation and explicit
-// gap handling rather than silently drawing invalid data as a flat candle.
+// go-analyze converts full OHLC tuples itself, but draws a short tuple as a
+// flat candle and has no notion of a gap inside one. This keeps a strict
+// four-value check and explicit gap handling instead.
+//
+// Candlestick series are matched by type and order: go-analyze expands some
+// series types (pie, doughnut, radar, funnel) into one series per data item,
+// so positions in opt.SeriesList do not line up with the option's series.
 func restoreCandlesticks(opt *charts.ChartOption, option []byte) error {
 	var o struct {
 		Series []struct {
@@ -141,33 +145,38 @@ func restoreCandlesticks(opt *charts.ChartOption, option []byte) error {
 	if err := json.Unmarshal(option, &o); err != nil {
 		return fmt.Errorf("raster: parse ECharts series: %w", err)
 	}
-	idx := 0 // index into opt.SeriesList, which go-analyze expands per item for some types
-	for _, s := range o.Series {
-		switch s.Type {
-		case charts.ChartTypePie, charts.ChartTypeRadar, charts.ChartTypeFunnel:
-			idx += len(s.Data)
-			continue
-		case charts.ChartTypeCandlestick:
-			if idx >= len(opt.SeriesList) {
-				return fmt.Errorf("raster: candlestick series %d not in the converted chart", idx)
-			}
-			values := make([]float64, 0, 4*len(s.Data))
-			for _, item := range s.Data {
-				oclh, err := candleValues(item)
-				if err != nil {
-					return err
-				}
-				values = append(values, oclh[0], oclh[3], oclh[2], oclh[1])
-			}
-			opt.SeriesList[idx].Values = values
+	var converted []int // indexes of the candlestick series in opt.SeriesList
+	for i, s := range opt.SeriesList {
+		if s.Type == charts.ChartTypeCandlestick {
+			converted = append(converted, i)
 		}
-		idx++
+	}
+	n := 0
+	for _, s := range o.Series {
+		if s.Type != charts.ChartTypeCandlestick {
+			continue
+		}
+		if n >= len(converted) {
+			return fmt.Errorf("raster: candlestick series %d not in the converted chart", n)
+		}
+		values := make([]float64, 0, 4*len(s.Data))
+		for _, item := range s.Data {
+			oclh, err := candleValues(item)
+			if err != nil {
+				return err
+			}
+			values = append(values, oclh[0], oclh[3], oclh[2], oclh[1])
+		}
+		opt.SeriesList[converted[n]].Values = values
+		n++
 	}
 	return nil
 }
 
 // candleValues parses an ECharts candlestick data item, [open, close, low,
-// high] or {"value": [...]}. A missing candle (null or "-") is all null values.
+// high] or {"value": [...]}. A missing candle (null or "-") is all null
+// values. A fifth, leading string is the candle's date or category, which the
+// x axis already carries, and is ignored.
 func candleValues(item json.RawMessage) ([4]float64, error) {
 	null := charts.GetNullValue()
 	item = bytes.TrimSpace(item)
@@ -186,6 +195,9 @@ func candleValues(item json.RawMessage) ([4]float64, error) {
 	var raw []json.RawMessage
 	if err := json.Unmarshal(item, &raw); err != nil {
 		return [4]float64{}, fmt.Errorf("raster: parse candlestick item: %w", err)
+	}
+	if len(raw) == 5 && len(bytes.TrimSpace(raw[0])) > 0 && bytes.TrimSpace(raw[0])[0] == '"' {
+		raw = raw[1:]
 	}
 	if len(raw) != 4 {
 		return [4]float64{}, fmt.Errorf("raster: candlestick item has %d values, want 4 (open, close, low, high)", len(raw))

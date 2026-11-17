@@ -97,3 +97,68 @@ func TestRenderCandlesticks(t *testing.T) {
 		}
 	}
 }
+
+// A gap inside a candle, a missing candle, an object-wrapped candle and a
+// candle with its date in front all reach the renderer through Render, which
+// sanitizes the option first.
+func TestRenderCandlestickGapsAndDates(t *testing.T) {
+	option := []byte(`{"xAxis":{"type":"category","data":["a","b","c","d","e"]},"yAxis":{"type":"value","scale":true},"series":[
+		{"type":"candlestick","data":[[10,12,9,13],[11,"-",10,14],null,{"value":[12,13,11,15]},["2026-01-05",13,14,12,16]]}]}`)
+	if _, err := Render(option, 600, 400); err != nil {
+		t.Fatal(err)
+	}
+
+	var eo charts.EChartsOption
+	sanitized := Sanitize(option)
+	if err := json.Unmarshal(sanitized, &eo); err != nil {
+		t.Fatal(err)
+	}
+	opt, err := eo.ToOption()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := restoreCandlesticks(&opt, sanitized); err != nil {
+		t.Fatal(err)
+	}
+	null := charts.GetNullValue()
+	want := []float64{10, 13, 9, 12, 11, 14, 10, null, null, null, null, null, 12, 15, 11, 13, 13, 16, 12, 14}
+	if got := opt.SeriesList[0].Values; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+
+	short := []byte(`{"xAxis":{"type":"category","data":["a"]},"yAxis":{"type":"value"},"series":[{"type":"candlestick","data":[[1,2,3]]}]}`)
+	if _, err := Render(short, 600, 400); err == nil {
+		t.Error("3-value candle: want error")
+	}
+}
+
+// go-analyze expands a doughnut into one series per slice, like a pie; the
+// candlesticks after it must still get their own data.
+func TestRestoreCandlesticksAfterDoughnut(t *testing.T) {
+	option := []byte(`{"xAxis":{"type":"category","data":["a"]},"yAxis":{"type":"value"},"series":[
+		{"type":"doughnut","data":[{"name":"x","value":1},{"name":"y","value":2},{"name":"z","value":3}]},
+		{"type":"candlestick","data":[[1,2,0,3]]}]}`)
+	var eo charts.EChartsOption
+	if err := json.Unmarshal(option, &eo); err != nil {
+		t.Fatal(err)
+	}
+	opt, err := eo.ToOption()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := restoreCandlesticks(&opt, option); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range opt.SeriesList {
+		switch s.Type {
+		case charts.ChartTypeCandlestick:
+			if fmt.Sprint(s.Values) != fmt.Sprint([]float64{1, 3, 0, 2}) {
+				t.Errorf("candlestick series %d: got %v", i, s.Values)
+			}
+		default:
+			if len(s.Values) != 1 {
+				t.Errorf("series %d (%s): values overwritten: %v", i, s.Type, s.Values)
+			}
+		}
+	}
+}

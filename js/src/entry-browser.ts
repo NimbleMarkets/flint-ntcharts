@@ -8,22 +8,27 @@ declare const __FLINTCHART_VERSION__: string;
 const VERSION =
   typeof __FLINTCHART_VERSION__ !== "undefined" ? __FLINTCHART_VERSION__ : "dev";
 
-// Registration contract frozen for the Go bridge (booba-shim vendors this
-// bundle standalone — no bundler, no DOM). Must use globalThis, not window,
-// so the bundle also loads in Node (vitest parity test, node-smoke.mjs).
+// Registration contract for the Go bridge (ntshim vendors this bundle
+// standalone — no bundler, no DOM). Must use globalThis, not window, so the
+// bundle also loads in Node (vitest parity test, node-smoke.mjs). We also
+// populate globalThis.boobaShim as a transitional alias for older booba-shim
+// hosts loading a newer bundle.
 declare global {
+  // eslint-disable-next-line no-var
+  var ntshim: Record<string, unknown> | undefined;
   // eslint-disable-next-line no-var
   var boobaShim: Record<string, unknown> | undefined;
 }
-
-const NAMESPACE: Record<string, unknown> = (globalThis.boobaShim = globalThis.boobaShim ?? {});
 
 // compile is synchronous: flint compilation is pure computation. It either
 // returns an envelope string ({"spec"...} or {"error"...}) or throws only on
 // catastrophic engine failure — compileToNtSpec already catches JS errors
 // into the error envelope.
-NAMESPACE.flintchart = {
+const bridge = {
   compile: (inputJSON: string): string => compileToNtSpec(inputJSON),
   version: `flint-ntcharts ${VERSION}`,
   ready: Promise.resolve(),
 };
+
+(globalThis.ntshim = globalThis.ntshim ?? {}).flintchart = bridge;
+(globalThis.boobaShim = globalThis.boobaShim ?? {}).flintchart = bridge;

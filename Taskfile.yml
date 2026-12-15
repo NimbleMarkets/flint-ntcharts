@@ -4,7 +4,7 @@ version: '3'
 
 vars:
   NTCHARTS: '../ntcharts'
-  BOOBA: '../booba-shim'
+  NTSHIM: '../ntshim'
 
 tasks:
   default:
@@ -65,11 +65,11 @@ tasks:
         if [ "$got" = "$want" ]; then echo "ok  flint.wasm matches buildinfo ($got)"; else echo "MISMATCH  got=$got  want=$want"; exit 1; fi
 
   verify:
-    desc: 'Tri-repo sweep — this repo plus optional ../ntcharts and ../booba-shim checkouts'
+    desc: 'Tri-repo sweep — this repo plus optional ../ntcharts and ../ntshim checkouts'
     cmds:
       - go test ./... -count=1
       - cd {{.NTCHARTS}} && go test ./spec/ -count=1
-      - cd {{.BOOBA}} && go test ./... -count=1
+      - cd {{.NTSHIM}} && go test ./... -count=1
 
 ###############################################################################
 # Build artifacts
@@ -86,7 +86,7 @@ tasks:
       - make wasm
 
   browser-shim:
-    desc: 'Rebuild the browser shim bundle (vendored into booba-shim) + provenance'
+    desc: 'Rebuild the browser shim bundle (vendored into ntshim) + provenance'
     cmds:
       - make browser-shim
 
@@ -127,7 +127,7 @@ tasks:
       - go run ./cmd/flint-edit {{.CLI_ARGS}}
 
   site:
-    desc: 'Build the browser demo (flint-edit in go-booba) into demo/dist/'
+    desc: 'Build the browser demo (flint-edit in booba) into demo/dist/'
     dir: demo
     cmds:
       - go run ./cmd/site
@@ -140,7 +140,7 @@ tasks:
       - python3 -m http.server 8000 --bind 127.0.0.1 -d demo/dist
 
   site-dev:
-    desc: "Build the browser demo with this tree's compiler bundle, so raster charts work before booba-shim has a release that carries them"
+    desc: "Build the browser demo with this tree's compiler bundle, so compiler changes work before ntshim has a release that carries them"
     deps: [browser-shim]
     dir: demo
     env:

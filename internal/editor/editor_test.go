@@ -3,15 +3,16 @@ package editor
 import (
 	"context"
 	"image"
+	"reflect"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"nimbleterminal.dev/ntpicture"
 
 	"github.com/NimbleMarkets/flint-ntcharts/compile"
 	"github.com/NimbleMarkets/flint-ntcharts/tui"
-	"github.com/NimbleMarkets/ntcharts/v2/picture"
 )
 
 func newTestModel(t *testing.T) model {
@@ -24,17 +25,44 @@ func newTestModel(t *testing.T) model {
 	return newModel(r)
 }
 
+// drainPaneCmd runs synchronous pane preparation commands without driving the
+// editor's infinite cursor-blink ticks.
+func drainPaneCmd(t *testing.T, m model, cmd tea.Cmd) model {
+	t.Helper()
+	var run func(tea.Cmd)
+	run = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		msg := c()
+		if msg == nil {
+			return
+		}
+		v := reflect.ValueOf(msg)
+		if v.Kind() == reflect.Slice {
+			for i := 0; i < v.Len(); i++ {
+				run(v.Index(i).Interface().(tea.Cmd))
+			}
+			return
+		}
+		run(m.pane.Update(msg))
+	}
+	run(cmd)
+	return m
+}
+
 // renderNow runs the model's own render command synchronously and feeds the
-// result back. It deliberately does NOT drive the editor's commands (cursor
-// blink etc.), which the real bubbletea program runs on its own goroutines.
+// result back (including any pane image-preparation command). It deliberately
+// does NOT drive the editor's commands (cursor blink etc.), which the real
+// bubbletea program runs on its own goroutines.
 func renderNow(t *testing.T, m model) model {
 	t.Helper()
 	cmd := m.renderCmd()
 	if cmd == nil {
 		t.Fatal("no render command (window not sized?)")
 	}
-	next, _ := m.Update(cmd())
-	return next.(model)
+	next, paneCmd := m.Update(cmd())
+	return drainPaneCmd(t, next.(model), paneCmd)
 }
 
 func TestEditorRendersOnResize(t *testing.T) {
@@ -260,27 +288,46 @@ func TestExampleChord(t *testing.T) {
 // ctrl+g must never look like a dead key: it reports the mode it chose, or why
 // it could not change it.
 func TestCtrlGReportsOnTheStatusLine(t *testing.T) {
-	prev := picture.KittySupported()
-	t.Cleanup(func() { picture.ForceKittyCapability(prev) })
-
+	t.Setenv("NT_KITTY", "")
 	m := newTestModel(t)
+	defer func() { drainPaneCmd(t, m, m.pane.Close()) }()
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = next.(model)
-	m.pane.Apply(tui.Frame{Image: image.NewRGBA(image.Rect(0, 0, 160, 96))})
+	m = drainPaneCmd(t, m, m.pane.Apply(tui.Frame{Image: image.NewRGBA(image.Rect(0, 0, 160, 96))}))
 	ctrlG := tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}
 
-	picture.ForceKittyCapability(picture.KittyCapabilityUnsupported)
-	next, _ = m.Update(ctrlG)
-	m = next.(model)
-	if !strings.Contains(m.msg, "NTCHARTS_KITTY=supported") {
+	m = drainPaneCmd(t, m, m.pane.SetKittyCapability(ntpicture.KittyCapabilityUnsupported))
+	next, cmd := m.Update(ctrlG)
+	m = drainPaneCmd(t, next.(model), cmd)
+	if !strings.Contains(m.msg, "NT_KITTY=supported") {
 		t.Fatalf("status %q should explain why Kitty is unavailable", m.msg)
 	}
 
-	picture.ForceKittyCapability(picture.KittyCapabilitySupported)
-	next, _ = m.Update(ctrlG)
-	m = next.(model)
+	m = drainPaneCmd(t, m, m.pane.SetKittyCapability(ntpicture.KittyCapabilitySupported))
+	next, cmd = m.Update(ctrlG)
+	m = drainPaneCmd(t, next.(model), cmd)
 	if !strings.Contains(m.msg, "Kitty graphics") {
 		t.Fatalf("status %q should name the new mode", m.msg)
+	}
+}
+
+func TestEditorViewIncludesTeaImagesOverlays(t *testing.T) {
+	t.Setenv("NT_KITTY", "")
+	m := newTestModel(t)
+	defer func() { drainPaneCmd(t, m, m.pane.Close()) }()
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = next.(model)
+	m = drainPaneCmd(t, m, m.pane.SetKittyCapability(ntpicture.KittyCapabilityUnsupported))
+	m = drainPaneCmd(t, m, m.pane.SetImageProtocol(tea.ImageProtocolITerm2))
+	m = drainPaneCmd(t, m, m.pane.Apply(tui.Frame{Image: image.NewRGBA(image.Rect(0, 0, 160, 96))}))
+
+	v := m.View()
+	if strings.Contains(v.Content, "(compiling…)") {
+		t.Fatal("reserved overlay space must not be replaced by (compiling…)")
+	}
+	wantX := m.editorWidth() + 3
+	if len(v.Images) != 1 || v.Images[0].X != wantX || v.Images[0].Y != 1 {
+		t.Fatalf("View.Images = %+v, want 1 overlay at (%d, 1)", v.Images, wantX)
 	}
 }
 

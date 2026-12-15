@@ -1,8 +1,8 @@
 // Verifies the built browser bundle loads and compiles in a bare JS runtime
-// (what booba-shim vendors must work standalone — no bundler, no DOM).
+// (what ntshim vendors must work standalone — no bundler, no DOM).
 import { readFileSync } from "node:fs";
 await import("../dist/flintchart-shim.mjs");
-const ns = globalThis.boobaShim?.flintchart;
+const ns = globalThis.ntshim?.flintchart;
 if (!ns) { console.error("FAIL: namespace not registered"); process.exit(1); }
 await ns.ready;
 const input = readFileSync(new URL("../../testdata/fixtures/scatter.json", import.meta.url), "utf8");

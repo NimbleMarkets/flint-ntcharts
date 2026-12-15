@@ -55,5 +55,5 @@ browser-shim:
 # Note: `npm run build:browser` (js/package.json) is for dev builds only and
 # stamps a fixed "dev" version; this Makefile target is the one used for
 # vendoring/release, and stamps the real flint-chart package version above.
-# Vendor into booba-shim only from a clean clone of a release tag: `ref` then
+# Vendor into ntshim only from a clean clone of a release tag: `ref` then
 # reads as the tag (e.g. v0.1.0) with no -dirty suffix.

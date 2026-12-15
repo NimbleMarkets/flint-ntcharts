@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"nimbleterminal.dev/ntpicture"
 
 	"github.com/NimbleMarkets/flint-ntcharts/envelope"
-	"github.com/NimbleMarkets/ntcharts/v2/picture"
 	"github.com/NimbleMarkets/ntcharts/v2/spec"
 )
 
@@ -25,50 +25,88 @@ type Frame struct {
 
 // Pane shows the chart area of a viewer. It holds the latest [Frame] and draws
 // either its text or its image, so a host (flint-tui, flint-edit) treats both
-// renderers alike: send it the frames, forward it the messages, and put View
-// where the chart goes.
+// renderers alike: send it the frames, forward it the messages, put View where
+// the chart goes, and append TeaImages to tea.View.Images.
 //
-// Images go through ntcharts' picture.Model: Kitty graphics when the terminal
-// answers the capability probe, half-block glyphs otherwise. Kitty output is a
-// grid of placeholder cells, so it composes with surrounding text (a pane
-// joined next to an editor, say) like any other string.
+// Images go through ntpicture.Picture: Kitty graphics when the terminal answers
+// the capability probe, Sixel or iTerm2 overlays via Bubble Tea's View.Images
+// when supported, and half-block glyphs otherwise. Kitty output is a grid of
+// placeholder cells and TeaImages reserves a blank cell grid, so both compose
+// with surrounding text (a pane joined next to an editor, say) like any other
+// string.
 //
-// A Pane is a value, like the models that hold it: keep the one Apply and
-// Update return changes to.
+// A Pane may be held by value in a Bubble Tea model; its underlying Picture is
+// shared by pointer and must be closed via Close before quitting.
 type Pane struct {
 	interactive *spec.InteractiveModel
-	pic         picture.Model
+	pic         *ntpicture.Picture
 	text        string
 	hasImage    bool
-	modeFixed   bool // the user chose a mode; stop following the capability probe
+	kittyForced bool
 }
 
-// NewPane returns an empty pane in glyph mode.
+// parseKittyEnv maps a truthy/falsy Kitty override string to a capability.
+func parseKittyEnv(val string) (ntpicture.KittyCapability, bool) {
+	switch strings.ToLower(strings.TrimSpace(val)) {
+	case "supported", "true", "1", "on", "yes":
+		return ntpicture.KittyCapabilitySupported, true
+	case "unsupported", "false", "0", "off", "no":
+		return ntpicture.KittyCapabilityUnsupported, true
+	default:
+		return ntpicture.KittyCapabilityUnknown, false
+	}
+}
+
+// NewPane returns an empty pane configured for automatic Kitty, Sixel/iTerm2,
+// and half-block glyph selection.
 //
-// The Kitty probe only runs in terminals that look Kitty-aware (kitty,
-// Ghostty, WezTerm, iTerm, tmux passthrough), so detection can miss. ntcharts
-// reads NTCHARTS_KITTY=supported|unsupported at start-up to override it.
-// FLINT_KITTY=1|0 is an older alias for the same thing and applies only when
-// NTCHARTS_KITTY is not set.
+// ntpicture reads NT_KITTY=supported|unsupported natively. When NT_KITTY is
+// unset, NTCHARTS_KITTY and then FLINT_KITTY=1|0 are accepted as compatibility
+// aliases.
 func NewPane() Pane {
-	if os.Getenv("NTCHARTS_KITTY") == "" {
-		switch os.Getenv("FLINT_KITTY") {
-		case "1":
-			picture.ForceKittyCapability(picture.KittyCapabilitySupported)
-		case "0":
-			picture.ForceKittyCapability(picture.KittyCapabilityUnsupported)
+	pic := ntpicture.New(ntpicture.Options{
+		Render:    ntpicture.Config{Fit: ntpicture.FitContain},
+		AutoMode:  true,
+		TeaImages: true,
+	})
+	_, kittyForced := parseKittyEnv(os.Getenv("NT_KITTY"))
+	if !kittyForced && os.Getenv("NT_KITTY") == "" {
+		if c, ok := parseKittyEnv(os.Getenv("NTCHARTS_KITTY")); ok {
+			kittyForced = true
+			pic.Session().SetKittyCapability(c)
+			pic.SetMode(ntpicture.PictureAuto)
+		} else if c, ok := parseKittyEnv(os.Getenv("FLINT_KITTY")); ok {
+			kittyForced = true
+			pic.Session().SetKittyCapability(c)
+			pic.SetMode(ntpicture.PictureAuto)
 		}
 	}
-	return Pane{pic: picture.New()}
+	return Pane{pic: pic, kittyForced: kittyForced}
 }
 
-// Init starts the terminal probes (Kitty support, cell pixel size). Batch it
-// with the host's own Init.
-func (p *Pane) Init() tea.Cmd { return p.pic.Init() }
+func (p *Pane) ensurePic() *ntpicture.Picture {
+	if p.pic == nil {
+		*p = NewPane()
+	}
+	return p.pic
+}
+
+// Init starts terminal capability and cell-geometry discovery. Batch it with
+// the host's own Init.
+func (p *Pane) Init() tea.Cmd { return p.ensurePic().Init() }
+
+// Close cancels pending image work and deletes any terminal placements. Run
+// the returned command before quitting (e.g. tea.Sequence(pane.Close(), tea.Quit)).
+func (p *Pane) Close() tea.Cmd {
+	if p.pic == nil {
+		return nil
+	}
+	return p.pic.Close()
+}
 
 // CellPixelSize is the terminal cell size in pixels, used to size raster
 // renders to the chart area.
-func (p *Pane) CellPixelSize() (w, h int) { return p.pic.CellPixelSize() }
+func (p *Pane) CellPixelSize() (w, h int) { return p.ensurePic().CellPixelSize() }
 
 // HasImage reports whether the pane is showing an image, not text.
 func (p *Pane) HasImage() bool { return p.hasImage }
@@ -78,14 +116,40 @@ func (p *Pane) HasImage() bool { return p.hasImage }
 // mouse for any other content.
 func (p *Pane) Interactive() bool { return p.interactive != nil && !p.hasImage }
 
-// Mode reports whether images are drawn with Kitty graphics or glyphs.
-func (p *Pane) Mode() picture.PictureMode { return p.pic.Mode() }
+// Mode reports whether images are drawn with Kitty graphics, Bubble Tea image
+// overlays (Sixel/iTerm2), or half-block glyphs.
+func (p *Pane) Mode() ntpicture.PictureMode { return p.ensurePic().Mode() }
+
+// KittySupported reports the Kitty graphics capability of the pane's session.
+func (p *Pane) KittySupported() ntpicture.KittyCapability {
+	return p.ensurePic().KittySupported()
+}
+
+// ImageProtocol reports the Bubble Tea image protocol observed on the pane's
+// session (tea.ImageProtocolAuto before discovery).
+func (p *Pane) ImageProtocol() tea.ImageProtocol {
+	return p.ensurePic().ImageProtocol()
+}
+
+// SetKittyCapability overrides the pane session's Kitty capability while
+// preserving automatic mode selection.
+func (p *Pane) SetKittyCapability(c ntpicture.KittyCapability) tea.Cmd {
+	p.kittyForced = c != ntpicture.KittyCapabilityUnknown
+	return p.ensurePic().SetKittyCapability(c)
+}
+
+// SetImageProtocol overrides the pane session's Bubble Tea image protocol while
+// preserving automatic mode selection.
+func (p *Pane) SetImageProtocol(proto tea.ImageProtocol) tea.Cmd {
+	return p.ensurePic().SetImageProtocol(proto)
+}
 
 // SetSize sets the chart area in terminal cells.
-func (p *Pane) SetSize(cols, rows int) tea.Cmd { return p.pic.SetSize(cols, rows) }
+func (p *Pane) SetSize(cols, rows int) tea.Cmd { return p.ensurePic().SetSize(cols, rows) }
 
 // Apply makes f the pane's content. A text frame clears any image.
 func (p *Pane) Apply(f Frame) tea.Cmd {
+	pic := p.ensurePic()
 	if f.Interactive != nil && p.interactive != nil {
 		available := map[string]bool{}
 		for _, mark := range f.Interactive.Marks() {
@@ -105,66 +169,97 @@ func (p *Pane) Apply(f Frame) tea.Cmd {
 	p.interactive = f.Interactive
 	if f.Image != nil {
 		p.hasImage = true
-		return p.pic.SetImage(f.Image)
+		return pic.SetImage(f.Image)
 	}
 	p.text = f.Text
 	if p.hasImage {
 		p.hasImage = false
-		return p.pic.SetImage(nil)
+		return pic.SetImage(nil)
 	}
 	return nil
 }
 
-// Toggle switches an image between Kitty graphics and glyphs and returns a
-// one-line note saying what happened, for a status line. It can decline: the
-// picture model enters Kitty mode only when the terminal said it supports it,
-// and the note then carries ntcharts' reason (probe pending, terminal not
-// recognized, or probe unanswered), which names the NTCHARTS_KITTY override.
-// After a toggle the pane stops switching on its own.
+func (p *Pane) kittyBlocked() error {
+	switch p.ensurePic().KittySupported() {
+	case ntpicture.KittyCapabilitySupported:
+		return nil
+	case ntpicture.KittyCapabilityUnknown:
+		return ntpicture.ErrKittyProbePending
+	default:
+		if p.kittyForced {
+			return ntpicture.ErrKittyNotDetected
+		}
+		return ntpicture.ErrKittyProbeTimeout
+	}
+}
+
+// Toggle switches an image between terminal graphics (Kitty, Sixel, or iTerm2)
+// and half-block glyphs and returns a one-line note saying what happened, for
+// a status line. When no graphics protocol is available it stays in glyphs and
+// reports ntpicture's reason, which names the NT_KITTY override. After an
+// explicit toggle the pane stops switching modes automatically.
 func (p *Pane) Toggle() (tea.Cmd, string) {
 	if !p.hasImage {
-		return nil, "ctrl+g switches raster charts between Kitty graphics and glyphs; this chart is text (add \"renderer\": \"raster\" to the document, or try flint-edit -example 8)"
+		return nil, "ctrl+g switches raster charts between terminal graphics and glyphs; this chart is text (add \"renderer\": \"raster\" to the document, or try flint-edit -example 8)"
 	}
-	p.modeFixed = true
-	before := p.pic.Mode()
-	blocked := p.pic.ToggleBlocked()
-	cmd := p.pic.Toggle()
-	switch after := p.pic.Mode(); {
+	pic := p.ensurePic()
+	before := pic.Mode()
+	blocked := p.kittyBlocked()
+	cmd := pic.ToggleMode()
+	switch after := pic.Mode(); {
 	case after == before:
 		if blocked != nil {
 			return cmd, "images stay as glyphs: " + blocked.Error()
 		}
 		return cmd, "image mode unchanged"
-	case after == picture.PictureKitty:
+	case after == ntpicture.PictureKitty:
 		return cmd, "image mode: Kitty graphics"
+	case after == ntpicture.PictureTeaImage:
+		switch pic.ImageProtocol() {
+		case tea.ImageProtocolSixel:
+			return cmd, "image mode: Sixel graphics"
+		case tea.ImageProtocolITerm2:
+			return cmd, "image mode: iTerm2 graphics"
+		default:
+			return cmd, "image mode: terminal graphics"
+		}
 	default:
 		return cmd, "image mode: glyphs"
 	}
 }
 
-// Update handles the pane's own messages: the terminal's probe replies and the
-// Kitty frames. Forward every message the host does not consume.
+// Update handles the pane's own messages: terminal capability and geometry
+// replies, prepared image frames, and interactive chart input. Forward every
+// message the host does not consume.
 func (p *Pane) Update(msg tea.Msg) tea.Cmd {
-	cmds := []tea.Cmd{p.pic.Update(msg)}
+	cmds := []tea.Cmd{p.ensurePic().Update(msg)}
 	if p.Interactive() {
 		// Host layout sizes the chart; terminal WindowSizeMsg is not pane-local.
 		if _, resize := msg.(tea.WindowSizeMsg); !resize {
 			cmds = append(cmds, p.interactive.Update(msg))
 		}
 	}
-	if !p.modeFixed && p.pic.Mode() == picture.PictureGlyph && picture.KittySupported() == picture.KittyCapabilitySupported {
-		cmds = append(cmds, p.pic.Toggle())
-	}
 	return tea.Batch(cmds...)
 }
 
-// View is the chart: the image's cells, or the text.
+// View is the chart's cell-plane content: Kitty placeholders, a blank cell grid
+// reserved for TeaImages overlays, half-block glyphs, or text.
 func (p *Pane) View() string {
 	if p.hasImage {
-		return strings.TrimRight(p.pic.View().Content, "\n")
+		return strings.TrimRight(p.ensurePic().View(), "\n")
 	}
 	if p.interactive != nil {
 		return p.interactive.View()
 	}
 	return p.text
+}
+
+// TeaImages returns Bubble Tea View.Images overlay descriptors positioned at
+// (x, y) in view coordinates when the pane is displaying a Sixel or iTerm2
+// raster image, or nil otherwise.
+func (p *Pane) TeaImages(x, y int, occluders ...image.Rectangle) []tea.Image {
+	if !p.hasImage || p.pic == nil {
+		return nil
+	}
+	return p.pic.TeaImages(x, y, occluders...)
 }

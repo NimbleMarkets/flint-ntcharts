@@ -15,7 +15,7 @@ import (
 )
 
 // Compiler abstracts the flint compiler: native (embedded wasm via
-// compile.Runner) or browser (booba-shim flintchart via an app adapter).
+// compile.Runner) or browser (ntshim flintchart via an app adapter).
 // Implementations must apply opts to the input (envelope.Apply) before
 // compiling; dropping them breaks fit-to-window silently.
 type Compiler interface {
@@ -71,7 +71,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.gen++
-		return m, tea.Batch(m.pane.SetSize(m.width, max(m.height-1, 0)), m.rerenderCmd())
+		return m, tea.Batch(m.pane.Update(msg), m.pane.SetSize(m.width, max(m.height-1, 0)), m.rerenderCmd())
 	case InputMsg:
 		m.raw, m.source = msg.Raw, msg.Source
 		m.waiting = false
@@ -101,7 +101,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "q", "ctrl+c":
-			return m, tea.Quit
+			return m, tea.Sequence(m.pane.Close(), tea.Quit)
 		case "r":
 			// Flip the chart on screen between the text and raster renderers.
 			if m.raw == nil {
@@ -160,6 +160,9 @@ func (m Model) View() tea.View {
 	}
 	v := tea.NewView(strings.Join(lines, "\n") + "\n" + m.statusLine())
 	v.AltScreen = true
+	if !m.waiting {
+		v.Images = m.pane.TeaImages(0, 0)
+	}
 	if !m.waiting && m.pane.Interactive() {
 		// Capture the mouse only for a chart that uses it; otherwise leave the
 		// terminal's own text selection alone.

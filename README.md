@@ -51,7 +51,7 @@ flint-chart:
 }
 ```
 
-`cmd/flint-edit` (`go install …/cmd/flint-edit@latest`; also [in the browser](https://nimblemarkets.github.io/flint-ntcharts/); source in [`demo/`](demo/), `task site-serve` builds it locally; `task site-serve-dev` builds it with this tree's compiler instead of the one booba-shim ships, which is how to try raster charts in the browser before a booba-shim release carries them). In a terminal, `task demo` runs it and `task demo -- -example 8` starts on the raster chart is a split-pane playground: edit the
+`cmd/flint-edit` (`go install …/cmd/flint-edit@latest`; also [in the browser](https://nimblemarkets.github.io/flint-ntcharts/); source in [`demo/`](demo/), `task site-serve` builds it locally; `task site-serve-dev` builds it with this tree's compiler instead of the one `ntshim` ships, which is how to try compiler changes in the browser before an `ntshim` release carries them). In a terminal, `task demo` runs it and `task demo -- -example 8` starts on the raster chart is a split-pane playground: edit the
 JSON on the left, watch the chart on the right. `ctrl+n` steps through the built-in examples
 (bar, time series, candlestick, log scale, heatmap, histogram, calendar heatmap, grouped bars as a raster chart, combo chart);
 `ctrl+1`‥`9` / `alt+1`‥`9` jump to one directly in terminals that deliver those chords. `flint-edit -example 8` starts on example 8. The lower-right corner shows which example is loaded and the kind of chart in the spec, e.g. `3/9 · Candlestick Chart`, with `(edited)` once the spec is changed. `ctrl+r` (or `alt+r`, in terminals that send Alt as Meta)
@@ -143,8 +143,8 @@ The text renderer draws seven kinds of chart and approximates a few more. For an
 add `"renderer": "raster"` to the input document (or pass `envelope.WithRenderer("raster")`).
 The compiler then returns flint's ECharts option instead of an ntcharts spec, and the
 [`raster`](raster/) package draws it as an image with
-[go-analyze/charts](https://github.com/go-analyze/charts), which a Kitty-capable terminal can
-show with `picture.Model`:
+[go-analyze/charts](https://github.com/go-analyze/charts), which terminals can
+show with [`ntpicture.Picture`](https://github.com/NimbleTerminal/ntpicture):
 
 ```go
 res, err := runner.CompileResult(ctx, input, envelope.WithRenderer("raster"))
@@ -154,11 +154,11 @@ if errors.Is(err, raster.ErrBlank) { /* go-analyze drew nothing: use the text re
 ```
 
 In `flint-tui` and `flint-edit` (and any host using `tui.RenderFrame` and `tui.Pane`) the chart is shown with
-Kitty graphics when the terminal answers the probe, and with half-block glyphs otherwise. The probe only runs in
-terminals that look Kitty-aware (kitty, Ghostty, WezTerm, iTerm, tmux passthrough); set `NTCHARTS_KITTY=supported` to
-force Kitty graphics where detection misses, or `NTCHARTS_KITTY=unsupported` for glyphs only (`FLINT_KITTY=1` / `0`
-is an older alias, used only when `NTCHARTS_KITTY` is unset). `g` (`ctrl+g` in `flint-edit`) switches modes and says
-on the status line what it did, or why it could not, using the reason ntcharts reports. When raster cannot
+Kitty graphics when the terminal answers the probe, with Sixel or iTerm2 overlays via Bubble Tea's `View.Images` when
+supported, and with half-block glyphs otherwise. Set `NT_KITTY=supported` to force Kitty graphics where detection
+misses, or `NT_KITTY=unsupported` to disable Kitty (`NTCHARTS_KITTY` and `FLINT_KITTY=1` / `0` remain as compatibility
+aliases when `NT_KITTY` is unset). `g` (`ctrl+g` in `flint-edit`) switches between graphics and glyphs and says on the
+status line what it did, or why it could not, using the reason `ntpicture` reports. When raster cannot
 draw a chart, the viewer falls back to the text chart and says why in a `raster-fallback` warning.
 
 go-analyze draws only part of what flint emits. Measured over flint's own test corpus, about 80%
@@ -277,7 +277,7 @@ needing a fresh document push.
 
 - `q` or `ctrl+c` — quit
 - `r` — flip the chart between the text and raster renderers (a chart one of them cannot draw stays as it is, with the reason on the status line)
-- `g` — switch a raster chart between Kitty graphics and glyphs
+- `g` — switch a raster chart between terminal graphics (Kitty, Sixel, or iTerm2) and glyphs
 - Arrows / Tab / Shift+Tab — inspect bar, scatter or heatmap marks; Home / End jump to the first / last mark
 - Enter / Space — toggle the inspected mark in the selection; Escape clears selection
 - Left click — select a painted mark; repeated clicks cycle overlapping observations
@@ -287,8 +287,6 @@ keyboard-inspectable. Raster images and other chart families do not yet expose
 selection. Embedders opt in with `FrameOptions{Interactive: true}` and forward
 chart-local input through `Pane.Update`; `spec.InspectionMsg` and
 `spec.SelectionMsg` carry independent snapshots of the mark IDs and field values.
-The ntcharts interaction API is currently unreleased: use the sibling checkout
-with `go work init . ../ntcharts` while developing these changes.
 
 ### Status line and error handling
 
@@ -398,9 +396,7 @@ The renderer draws the line over the bars.
 The initial terminal implementation supports vertical bars and linear axes.
 Facets and encoding-level aggregation are rejected; pre-aggregate input for
 reductions other than the default category sums. Rounded corners and log-scale
-requests produce warnings. Both Go modules pin the combo-capable ntcharts
-revision `v2.8.1-0.20261011222942-8a870be97d11`; no sibling checkout or local
-workspace override is required.
+requests produce warnings. Both Go modules require `ntcharts` v2.10.0.
 
 ```sh
 go run ./cmd/flint-edit -example 9
@@ -413,18 +409,16 @@ Flint's ECharts backend does not support Combo Chart yet, so selecting raster
 falls back to text with a warning. The native dual-axis examples above remain
 useful for testing the renderer independently of Flint.
 
-### Categorical line and scatter axes (local development)
+### Categorical line and scatter axes
 
-Line Chart and Scatter Plot now retain nominal/ordinal X values as string
+Line Chart and Scatter Plot retain nominal/ordinal X values as string
 categories and emit ordered `x_axis.labels`. Numeric and temporal charts use
-their existing paths. The local ntcharts categorical builder preserves empty
+their existing paths. The ntcharts categorical builder preserves empty
 slots, breaks lines across missing categories, and allows repeated scatter
 observations. Explicit native labels define order; otherwise native specs derive
 it from shared X data or first appearance. Flint respects semantic category order.
 
-This work currently requires the sibling ntcharts checkout and the local
-`go.work` override above; it is newer than the pinned combo revision. The
-categorical builder returns `*spec.CategoricalModel`, which embeds
+The categorical builder returns `*spec.CategoricalModel`, which embeds
 `linechart.Model` and redraws on resize. Numeric line/scatter return types are
 unchanged. Categorical X cannot be logarithmic; Y and right Y may be.
 

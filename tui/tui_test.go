@@ -3,27 +3,41 @@ package tui
 import (
 	"fmt"
 	"image"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/NimbleMarkets/ntcharts/v2/picture"
 	"github.com/charmbracelet/x/ansi"
+	"nimbleterminal.dev/ntpicture"
 )
 
 func drainCmd(t *testing.T, m Model, cmd tea.Cmd) Model {
 	t.Helper()
-	for cmd != nil {
-		msg := cmd()
+	var run func(tea.Cmd)
+	run = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		msg := c()
 		if msg == nil {
-			break
+			return
+		}
+		v := reflect.ValueOf(msg)
+		if v.Kind() == reflect.Slice {
+			for i := 0; i < v.Len(); i++ {
+				run(v.Index(i).Interface().(tea.Cmd))
+			}
+			return
 		}
 		var next tea.Model
-		next, cmd = m.Update(msg)
+		next, c = m.Update(msg)
 		m = next.(Model)
+		run(c)
 	}
+	run(cmd)
 	return m
 }
 
@@ -187,17 +201,16 @@ func TestStatusLineWholeLineClamped(t *testing.T) {
 }
 
 func TestGKeyReportsOnTheStatusLine(t *testing.T) {
-	prev := picture.KittySupported()
-	t.Cleanup(func() { picture.ForceKittyCapability(prev) })
-	picture.ForceKittyCapability(picture.KittyCapabilityUnsupported)
-
+	t.Setenv("NT_KITTY", "")
 	m := New(newTestRunner(t))
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
-	m = next.(Model)
-	m.pane.Apply(Frame{Image: image.NewRGBA(image.Rect(0, 0, 160, 96))})
-	next, _ = m.Update(tea.KeyPressMsg{Code: 'g'})
-	m = next.(Model)
-	if !strings.Contains(ansi.Strip(m.statusLine()), "NTCHARTS_KITTY=supported") {
+	defer func() { drainCmd(t, m, m.pane.Close()) }()
+	next, cmd := m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	m = drainCmd(t, next.(Model), cmd)
+	m = drainCmd(t, m, m.pane.SetKittyCapability(ntpicture.KittyCapabilityUnsupported))
+	m = drainCmd(t, m, m.pane.Apply(Frame{Image: image.NewRGBA(image.Rect(0, 0, 160, 96))}))
+	next, cmd = m.Update(tea.KeyPressMsg{Code: 'g'})
+	m = drainCmd(t, next.(Model), cmd)
+	if !strings.Contains(ansi.Strip(m.statusLine()), "NT_KITTY=supported") {
 		t.Fatalf("status line %q should explain why Kitty is unavailable", ansi.Strip(m.statusLine()))
 	}
 }

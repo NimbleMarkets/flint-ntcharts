@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 
 const web = new URL("./dist/", import.meta.url);
 createRequire(import.meta.url)("./dist/wasm_exec.js");
-await import(new URL("booba-shim/flintchart/flintchart-shim.js", web));
+await import(new URL("ntshim/flintchart/flintchart-shim.js", web));
 
 const go = new Go();
 const { instance } = await WebAssembly.instantiate(readFileSync(new URL("app.wasm", web)), go.importObject);
@@ -44,10 +44,10 @@ await waitFor(/price/, "ctrl+n loads the next example (its spec shows in the edi
 await waitFor(/\$1[0-2]\d/, "the time series chart is drawn with price labels");
 
 // Raster charts need a shim bundle built from flint-ntcharts v0.3.0 or later.
-// An older vendored bundle (the booba-shim release in go.mod) answers
+// An older vendored bundle (the ntshim release in go.mod) answers
 // "renderer": "raster" with an error, so only check the image when the bundle
 // can produce one.
-const probe = JSON.parse(globalThis.boobaShim.flintchart.compile(JSON.stringify({
+const probe = JSON.parse(globalThis.ntshim.flintchart.compile(JSON.stringify({
   renderer: "raster",
   data: { values: [{ a: "x", b: 1 }] },
   chart_spec: { chartType: "Bar Chart", encodings: { x: { field: "a" }, y: { field: "b" } } },
@@ -69,7 +69,7 @@ if (probe.echarts) {
 }
 
 const dualInput = readFileSync(new URL("../testdata/fixtures-terminal/combo.json", import.meta.url), "utf8");
-const dual = JSON.parse(globalThis.boobaShim.flintchart.compile(dualInput));
+const dual = JSON.parse(globalThis.ntshim.flintchart.compile(dualInput));
 if (dual.spec?.y2_axis) {
   screen = "";
   globalThis.bubbletea_write("\x1b9"); // Alt+9: combo example

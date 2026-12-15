@@ -184,7 +184,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
-		paneCmd := m.resize()
+		paneCmd := tea.Batch(m.pane.Update(msg), m.resize())
 		// The editor lays out and syntax-highlights during Update, not on
 		// SetSize alone — forward the tick so the pane paints highlighted.
 		var edCmd tea.Cmd
@@ -195,7 +195,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		key := msg.String()
 		if key == "ctrl+c" {
-			return m, tea.Quit
+			return m, tea.Sequence(m.pane.Close(), tea.Quit)
 		}
 		if i, ok := exampleChord(key); ok && i < len(examples) {
 			return m, m.loadExample(i)
@@ -262,7 +262,7 @@ func (m model) View() tea.View {
 		hintStyle.Render(fmt.Sprintf("   edit the spec, watch it render  ·  ctrl+n next example (or ctrl/alt+1-%d)  ·  ctrl+r renderer  ·  ctrl+g image mode  ·  ctrl+c quit", len(examples)))
 
 	chart := m.pane.View()
-	if strings.TrimSpace(chart) == "" {
+	if chart == "" || (!m.pane.HasImage() && strings.TrimSpace(chart) == "") {
 		chart = hintStyle.Render("(compiling…)")
 	}
 
@@ -274,6 +274,7 @@ func (m model) View() tea.View {
 	content := title + "\n" + body + "\n" + m.statusLine()
 	v := tea.NewView(content)
 	v.AltScreen = true
+	v.Images = m.pane.TeaImages(m.editorWidth()+3, 1)
 	return v
 }
 

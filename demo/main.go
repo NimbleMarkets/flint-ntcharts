@@ -1,14 +1,14 @@
 //go:build js && wasm
 
 // Command demo runs the flint-edit playground in the browser: the same model
-// as the terminal tool, hosted by go-booba, compiling specs through the
-// booba-shim flintchart bridge instead of the embedded wazero compiler.
+// as the terminal tool, hosted by booba, compiling specs through the ntshim
+// flintchart bridge instead of the embedded wazero compiler.
 package main
 
 import (
 	"fmt"
 
-	booba "github.com/NimbleMarkets/go-booba"
+	"nimbleterminal.dev/booba"
 
 	"github.com/NimbleMarkets/flint-ntcharts/internal/editor"
 )

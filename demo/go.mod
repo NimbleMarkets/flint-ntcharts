@@ -3,21 +3,22 @@ module github.com/NimbleMarkets/flint-ntcharts/demo
 go 1.26.8
 
 require (
-	github.com/NimbleMarkets/booba-shim v0.5.0
 	github.com/NimbleMarkets/flint-ntcharts v0.3.1
-	github.com/NimbleMarkets/go-booba v0.10.7
-	github.com/NimbleMarkets/ntcharts/v2 v2.9.1-0.20261109205541-9eacf327e824
+	github.com/NimbleMarkets/ntcharts/v2 v2.10.0
+	nimbleterminal.dev/booba v0.14.0
+	nimbleterminal.dev/ntshim v0.6.1
 )
 
 require (
-	charm.land/bubbles/v2 v2.2.1 // indirect
-	charm.land/bubbletea/v2 v2.1.1 // indirect
-	charm.land/lipgloss/v2 v2.0.6 // indirect
+	charm.land/bubbles/v2 v2.2.2 // indirect
+	charm.land/bubbletea/v2 v2.3.0 // indirect
+	charm.land/lipgloss/v2 v2.1.1 // indirect
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
+	github.com/bits-and-blooms/bitset v1.30.0 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
-	github.com/charmbracelet/ultraviolet v0.0.0-20261023060817-a45b7c86333f // indirect
-	github.com/charmbracelet/x/ansi v0.11.9 // indirect
+	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94 // indirect
+	github.com/charmbracelet/x/ansi v0.12.0 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
@@ -29,27 +30,26 @@ require (
 	github.com/go-analyze/charts v0.6.4 // indirect
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/ionut-t/goeditor v0.14.1 // indirect
-	github.com/lrstanley/bubblezone/v2 v2.0.0 // indirect
+	github.com/lrstanley/bubblezone/v2 v2.0.1 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
-	github.com/mattn/go-runewidth v0.0.31 // indirect
+	github.com/mattn/go-runewidth v0.0.33 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
-	github.com/rivo/uniseg v0.4.7 // indirect
-	github.com/spf13/pflag v1.0.10 // indirect
-	github.com/xo/terminfo v1.2.0 // indirect
-	golang.org/x/image v0.47.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06 // indirect
+	github.com/spf13/pflag v1.1.0 // indirect
+	github.com/xo/terminfo v1.3.1 // indirect
+	golang.org/x/image v0.49.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	nimbleterminal.dev/ntpicture v0.3.1 // indirect
 )
 
 replace github.com/NimbleMarkets/flint-ntcharts => ../
 
-replace charm.land/bubbletea/v2 => github.com/neomantra/bubbletea/v2 v2.0.0-20261020122444-536722b0bdb6
-
 // atotto/clipboard (via bubbles' textinput) has no js/wasm support; see
-// clipboard/. This module is a leaf, so the replaces do not reach consumers.
+// clipboard/. This module is a leaf, so the replace does not reach consumers.
 replace github.com/atotto/clipboard => ./clipboard
 
 tool (
-	github.com/NimbleMarkets/booba-shim/cmd/booba-shim-assets
-	github.com/NimbleMarkets/go-booba/cmd/booba-assets
+	nimbleterminal.dev/booba/cmd/booba-assets
+	nimbleterminal.dev/ntshim/cmd/ntshim-assets
 )

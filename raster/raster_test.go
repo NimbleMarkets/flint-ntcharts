@@ -326,14 +326,33 @@ func TestSanitizeHidesALegendFlintDidNotAskFor(t *testing.T) {
 
 func TestBreatheRoundsPinnedValueAxes(t *testing.T) {
 	lo, hi := 3062.0, 6088.0
-	opt := charts.ChartOption{YAxis: []charts.YAxisOption{{Min: &lo, Max: &hi}, {}}}
-	breathe(&opt)
-	pinned, free := opt.YAxis[0], opt.YAxis[1]
+	negPad, posMax := -1.2, 43.0
+	opt := charts.ChartOption{
+		YAxis: []charts.YAxisOption{
+			{Min: &lo, Max: &hi},
+			{},
+			{Min: &negPad, Max: &posMax},
+		},
+		SeriesList: charts.GenericSeriesList{
+			{YAxisIndex: 2, Values: []float64{6.5, 42.1}},
+		},
+		XAxis: charts.XAxisOption{
+			Labels: []string{"2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09", "2026-01-12", "2026-01-13"},
+		},
+	}
+	breathe(&opt, 640)
+	pinned, free, clamped := opt.YAxis[0], opt.YAxis[1], opt.YAxis[2]
 	if *pinned.Min != 3000 || *pinned.Max != 7000 || pinned.LabelCount != 5 {
 		t.Fatalf("pinned axis = %v..%v with %d labels, want 3000..7000 every 1000", *pinned.Min, *pinned.Max, pinned.LabelCount)
 	}
+	if *clamped.Min != 0 || *clamped.Max != 50 {
+		t.Fatalf("positive series with negative fitted padding = %v..%v, want 0..50", *clamped.Min, *clamped.Max)
+	}
 	if free.LabelCountAdjustment >= 0 {
 		t.Fatalf("a free axis should ask for fewer labels, got %d", free.LabelCountAdjustment)
+	}
+	if opt.XAxis.LabelCount != 2 {
+		t.Fatalf("7 wide date labels XAxis.LabelCount = %d, want 2 (prints start, middle, end without right-edge collision)", opt.XAxis.LabelCount)
 	}
 	if opt.Padding.Top == 0 || opt.Padding.Right <= opt.Padding.Left {
 		t.Fatalf("padding = %+v", opt.Padding)

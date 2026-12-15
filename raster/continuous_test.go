@@ -68,16 +68,37 @@ func TestContinuousX(t *testing.T) {
 }
 
 func TestStackedLinesAreDrawnStacked(t *testing.T) {
-	in := `{"xAxis":{"type":"category","data":["a","b"]},"series":[
-		{"type":"line","name":"__base-0","stack":"band-0","data":[1,2]},
-		{"type":"line","name":"Temp","stack":"band-0","data":[3,3]}]}`
+	in := `{"legend":{"data":["Temp"]},"xAxis":{"type":"category","data":["a","b"]},"series":[
+		{"type":"line","name":"__base-0","stack":"band-0","lineStyle":{"opacity":0},"itemStyle":{"color":"transparent"},"data":[1,2]},
+		{"type":"line","name":"Temp","stack":"band-0","lineStyle":{"width":1.5},"itemStyle":{"color":"#5470c6"},"areaStyle":{"opacity":0.35},"data":[3,3]}]}`
 	o := decode(t, Sanitize([]byte(in)))
 	if d := seriesData(t, o, 1); d[0] != 4.0 || d[1] != 5.0 {
 		t.Fatalf("high edge = %v, want [4 5]", d)
 	}
 	s := o["series"].([]any)
-	if s[0].(map[string]any)["name"] != "Temp (low)" || s[1].(map[string]any)["name"] != "Temp (high)" {
-		t.Fatalf("names = %v, %v", s[0].(map[string]any)["name"], s[1].(map[string]any)["name"])
+	base, high := s[0].(map[string]any), s[1].(map[string]any)
+	if base["name"] != "Temp (low)" || high["name"] != "Temp (high)" {
+		t.Fatalf("names = %v, %v", base["name"], high["name"])
+	}
+	if base["itemStyle"].(map[string]any)["color"] != "#5470c6" {
+		t.Fatalf("low edge kept transparent itemStyle: %v", base["itemStyle"])
+	}
+	if high["areaStyle"] != nil {
+		t.Fatalf("unstacked high edge kept areaStyle: %v", high["areaStyle"])
+	}
+	lg := o["legend"].(map[string]any)["data"].([]any)
+	if len(lg) != 2 || lg[0] != "Temp (low)" || lg[1] != "Temp (high)" {
+		t.Fatalf("legend.data = %v, want [Temp (low) Temp (high)]", lg)
+	}
+}
+
+func TestFittedPaddingNeverCrossesZeroForPositiveData(t *testing.T) {
+	in := `{"xAxis":{"type":"value","scale":true,"min":-4500,"max":120000},"yAxis":{"type":"value"},"series":[
+		{"type":"scatter","data":[[1200,55],[115000,82]]}]}`
+	o := decode(t, Sanitize([]byte(in)))
+	labels := o["xAxis"].(map[string]any)["data"].([]any)
+	if labels[0] != "0" {
+		t.Fatalf("positive data with negative fitted padding started X at %v, want 0", labels[0])
 	}
 }
 

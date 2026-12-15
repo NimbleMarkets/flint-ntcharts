@@ -60,6 +60,7 @@ func reshapeContinuousX(o map[string]any) {
 	if math.IsInf(lo, 1) {
 		return
 	}
+	dataLo, dataHi := lo, hi
 	if kind == "value" && ax["scale"] != true && ax["min"] == nil && ax["max"] == nil {
 		if lo >= 0 {
 			lo = 0
@@ -72,6 +73,13 @@ func reshapeContinuousX(o map[string]any) {
 	}
 	if v, ok := ax["max"].(float64); ok && v > hi {
 		hi = v
+	}
+	// Never let fitted domain padding push a single-sign dataset across zero.
+	if dataLo >= 0 && lo < 0 {
+		lo = 0
+	}
+	if dataHi <= 0 && hi > 0 {
+		hi = 0
 	}
 	if hi == lo {
 		lo, hi = lo-1, hi+1
@@ -152,7 +160,12 @@ func reshapeContinuousX(o map[string]any) {
 	if ticks > 0 {
 		ax["splitNumber"] = float64(ticks)
 	} else if _, ok := ax["splitNumber"]; !ok {
-		ax["splitNumber"] = 6.0
+		day := float64(24 * time.Hour / time.Millisecond)
+		if hi-lo >= 3*365*day {
+			ax["splitNumber"] = 6.0 // 4-char year labels
+		} else {
+			ax["splitNumber"] = 5.0 // YYYY-MM or YYYY-MM-DD labels need wider final interval
+		}
 	}
 }
 
@@ -217,7 +230,9 @@ func timeLabel(ms, span float64) string {
 // unstackLines draws stacked line series at their stacked heights: go-analyze
 // draws each series at its own values, so flint's range area (an invisible
 // base plus the band's height) came out as the low edge and the band's width.
-// The base series is named for the edge it draws.
+// The base series is named and styled for the edge it draws, area fills are
+// cleared so the upper edge does not fill down to the X axis, and any legend
+// entry for the band is expanded to match both edges.
 func unstackLines(o map[string]any) {
 	series, _ := o["series"].([]any)
 	// flint titles a range area's axis "low, high" and names an ungrouped band
@@ -230,7 +245,8 @@ func unstackLines(o map[string]any) {
 		}
 	}
 	totals := map[string][]float64{}
-	bands := map[string]string{}
+	bases := map[string]map[string]any{}
+	expandedLegend := map[string][2]string{}
 	for _, s := range series {
 		sm, ok := s.(map[string]any)
 		stack, _ := sm["stack"].(string)
@@ -252,25 +268,54 @@ func unstackLines(o map[string]any) {
 		}
 		totals[stack] = sum
 		delete(sm, "stack")
+		delete(sm, "areaStyle")
 		name, _ := sm["name"].(string)
 		if len(name) >= 6 && name[:6] == "__base" {
-			bands[stack] = name
-		} else if base, ok := bands[stack]; ok {
+			bases[stack] = sm
+		} else if base, ok := bases[stack]; ok {
+			copyBandEdgeStyle(base, sm)
+			var lowEdge, highEdge string
 			if name == lowName && highName != "" {
-				renameSeries(series, base, lowName)
-				sm["name"] = highName
+				lowEdge, highEdge = lowName, highName
 			} else {
-				renameSeries(series, base, name+" (low)")
-				sm["name"] = name + " (high)"
+				lowEdge, highEdge = name+" (low)", name+" (high)"
+			}
+			base["name"] = lowEdge
+			sm["name"] = highEdge
+			expandedLegend[name] = [2]string{lowEdge, highEdge}
+		}
+	}
+	if len(expandedLegend) > 0 {
+		if lg, ok := o["legend"].(map[string]any); ok {
+			if d, ok := lg["data"].([]any); ok {
+				out := make([]any, 0, len(d)*2)
+				for _, entry := range d {
+					entryName, _ := entry.(string)
+					if m, ok := entry.(map[string]any); ok {
+						entryName, _ = m["name"].(string)
+					}
+					if pair, ok := expandedLegend[entryName]; ok {
+						out = append(out, pair[0], pair[1])
+					} else {
+						out = append(out, entry)
+					}
+				}
+				lg["data"] = out
 			}
 		}
 	}
 }
 
-func renameSeries(series []any, from, to string) {
-	for _, s := range series {
-		if sm, ok := s.(map[string]any); ok && sm["name"] == from {
-			sm["name"] = to
+func copyBandEdgeStyle(dst, src map[string]any) {
+	for _, key := range []string{"itemStyle", "lineStyle"} {
+		if m, ok := src[key].(map[string]any); ok {
+			cp := make(map[string]any, len(m))
+			for k, v := range m {
+				cp[k] = v
+			}
+			dst[key] = cp
+		} else {
+			delete(dst, key)
 		}
 	}
 }

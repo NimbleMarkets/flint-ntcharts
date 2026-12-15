@@ -21,6 +21,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-analyze/charts"
 )
@@ -137,7 +138,7 @@ func renderPNG(option []byte, w, h int) (buf []byte, err error) {
 	if opt.ValueFormatter == nil {
 		opt.ValueFormatter = formatValue
 	}
-	breathe(&opt)
+	breathe(&opt, w)
 	p, err := charts.Render(opt, charts.DimensionsOptionFunc(w, h), charts.PNGOutputOptionFunc())
 	if err != nil {
 		return nil, fmt.Errorf("raster: render: %w", err)
@@ -236,7 +237,7 @@ func candleValues(item json.RawMessage) ([4]float64, error) {
 // a value label every 25 pixels or so; at 640×360 that reads as crowded. The
 // chart keeps a margin all round (more on the right, where the last X label
 // overhangs the plot) and its value axes ask for fewer, rounder labels.
-func breathe(opt *charts.ChartOption) {
+func breathe(opt *charts.ChartOption, w int) {
 	opt.Padding = charts.NewBox(16, 16, 28, 14)
 	for i := range opt.YAxis {
 		a := &opt.YAxis[i]
@@ -247,7 +248,16 @@ func breathe(opt *charts.ChartOption) {
 		// its bounds, so labels read 3.06k, 3.57k, ...: round bounds and a
 		// label on each round step instead, as flint's own nice scales do.
 		if a.Min != nil && a.Max != nil && *a.Max > *a.Min {
-			lo, hi, step := niceBounds(*a.Min, *a.Max)
+			lo, hi := *a.Min, *a.Max
+			if dataLo, dataHi, ok := yAxisSeriesBounds(opt.SeriesList, i); ok {
+				if dataLo >= 0 && lo < 0 {
+					lo = 0
+				}
+				if dataHi <= 0 && hi > 0 {
+					hi = 0
+				}
+			}
+			lo, hi, step := niceBounds(lo, hi)
 			a.Min, a.Max = &lo, &hi
 			a.LabelCount = int(math.Round((hi-lo)/step)) + 1
 			no := false
@@ -256,9 +266,80 @@ func breathe(opt *charts.ChartOption) {
 		}
 		a.LabelCountAdjustment = -3
 	}
-	if x := &opt.XAxis; x.LabelCountAdjustment == 0 && len(opt.YAxis) > 0 && len(x.Labels) == 0 {
+	x := &opt.XAxis
+	if x.LabelCountAdjustment == 0 && len(opt.YAxis) > 0 && len(x.Labels) == 0 {
 		x.LabelCountAdjustment = -2 // a horizontal bar chart's value axis
 	}
+	// When go-analyze subsamples unrotated centered X category labels, it places
+	// the penultimate tick at round((lc-1)*n/lc) and unconditionally right-aligns
+	// the final category label (n-1). If those two labels actually overlap at the
+	// right edge (common with YYYY-MM-DD candlestick dates), step LabelCount down
+	// until the penultimate and final labels clear each other.
+	if x.LabelCount == 0 && x.LabelRotation == 0 && len(x.Labels) > 2 && (x.BoundaryGap == nil || *x.BoundaryGap) {
+		n := len(x.Labels)
+		maxRunes := 0
+		for _, lbl := range x.Labels {
+			if r := utf8.RuneCountInString(lbl); r > maxRunes {
+				maxRunes = r
+			}
+		}
+		textW := maxRunes * 7
+		axisW := max(w-96, 120)
+		maxLC := max(axisW/max(textW+textW/2, 1), 2)
+		if maxLC < n {
+			step := 1
+			lc := 2 + (n-2)/step
+			for lc > maxLC {
+				step++
+				lc = 2 + (n-2)/step
+			}
+			lc = max(lc, 2)
+			finalW := utf8.RuneCountInString(x.Labels[n-1]) * 8
+			reduced := false
+			for lc > 2 {
+				s := float64(n) / float64(lc)
+				lastIdx := int(float64(lc-1)*s + 0.5)
+				if lastIdx >= n {
+					lastIdx = n - 1
+				}
+				prevW := utf8.RuneCountInString(x.Labels[lastIdx]) * 8
+				rightEdge := (float64(lastIdx)+0.5)/float64(n)*float64(axisW) + float64(prevW)/2
+				if rightEdge+10 <= float64(axisW-finalW) {
+					break
+				}
+				lc--
+				reduced = true
+			}
+			if reduced {
+				x.LabelCount = lc
+			}
+		}
+	}
+}
+
+func yAxisSeriesBounds(list charts.GenericSeriesList, yAxisIndex int) (lo, hi float64, ok bool) {
+	null := charts.GetNullValue()
+	for _, s := range list {
+		if s.YAxisIndex != yAxisIndex {
+			continue
+		}
+		for _, v := range s.Values {
+			if math.IsNaN(v) || math.IsInf(v, 0) || v >= null/2 {
+				continue
+			}
+			if !ok {
+				lo, hi, ok = v, v, true
+				continue
+			}
+			if v < lo {
+				lo = v
+			}
+			if v > hi {
+				hi = v
+			}
+		}
+	}
+	return lo, hi, ok
 }
 
 // niceBounds widens lo..hi outward to multiples of a round step (1, 2 or 5

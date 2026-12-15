@@ -135,7 +135,10 @@ function dateTicks(dates: Date[], slots: Slots): string[] | undefined {
   let gap = Infinity;
   for (let i = 1; i < times.length; i++) if (times[i] > times[i - 1]) gap = Math.min(gap, times[i] - times[i - 1]);
   for (const p of PERIODS) {
-    if (p.span < gap * 0.9) continue;
+    // Skip sub-units finer than the data (hours on daily data, days on monthly,
+    // months on yearly), while always trying years(1) first on multi-year series
+    // (e.g. 2012, 2016, 2020, 2024) before thinning to 5- or 10-year buckets.
+    if (p.span < gap * 0.9 && p.span < 365 * DAY) continue;
     const ticks = dates.map((d, i) => {
       if (i > 0 && p.bucket(d) === p.bucket(dates[i - 1])) return "";
       const major = i === 0 ? p.startsMajor(d) : p.majorBucket(d) !== p.majorBucket(dates[i - 1]);

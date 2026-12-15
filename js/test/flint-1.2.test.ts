@@ -139,4 +139,260 @@ describe("Flint 1.2 capabilities", () => {
     // whereas the low end (-0.2) should NOT reach the deepest #134b73 pole.
     expect(grad[0]).not.toBe("#134b73");
   });
+
+  it("supports encoding-level colors, inline scheme stops, reverse, domain, bins, and skewed diverging classes", () => {
+    // Encoding-local colors + reverse
+    const bars = assembleNtcharts({
+      data: {
+        values: [
+          { q: "Q1", res: "Win", n: 10 },
+          { q: "Q1", res: "Loss", n: 4 },
+        ],
+      },
+      chart_spec: {
+        chartType: "Stacked Bar Chart",
+        encodings: {
+          x: "q",
+          y: "n",
+          color: { field: "res", colors: { Win: "#2a9d8f" }, scheme: ["#111111", "#eeeeee"], reverse: true },
+        },
+      },
+    } as any);
+    const byName = Object.fromEntries(bars.data.series.map((s) => [s.name, s.color]));
+    expect(byName.Win).toBe("#2a9d8f");
+    expect(byName.Loss).toBe("#eeeeee");
+
+    // Stepped heatmap with explicit bins & domain
+    const stepped = assembleNtcharts({
+      data: {
+        values: [
+          { r: "A", c: "1", z: 5 },
+          { r: "A", c: "2", z: 25 },
+          { r: "A", c: "3", z: 45 },
+          { r: "A", c: "4", z: 85 },
+        ],
+      },
+      chart_spec: {
+        chartType: "Heatmap",
+        encodings: {
+          x: "c",
+          y: "r",
+          color: { field: "z", scheme: ["#003366", "#ffcc00"], domain: [0, 100], bins: 4 },
+        },
+      },
+    } as any);
+    expect(stepped.heat?.min_value).toBe(0);
+    expect(stepped.heat?.max_value).toBe(100);
+    expect(stepped.heat?.breaks).toHaveLength(3);
+    expect(stepped.theme?.gradient).toHaveLength(4);
+
+    // Auto-classed badly skewed diverging heatmap (> 3x 95th percentile outlier)
+    const skewedRows = [
+      ...Array.from({ length: 19 }, (_, i) => ({ r: "A", c: String(i), d: (i % 5) - 2 })),
+      { r: "A", c: "19", d: 120 },
+    ];
+    const skewed = assembleNtcharts({
+      data: { values: skewedRows },
+      chart_spec: {
+        chartType: "Heatmap",
+        encodings: { x: "c", y: "r", color: { field: "d", scheme: "redblue", mid: 0 } },
+      },
+    } as any);
+    expect(skewed.heat?.breaks?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("applies field_display_names, encoding title/axis/labels overrides, and options.locale", () => {
+    const out = assembleNtcharts({
+      data: {
+        values: [
+          { mon: "Okt", rev_usd: 30 },
+          { mon: "Jan", rev_usd: 10 },
+          { mon: "Mär", rev_usd: 20 },
+        ],
+      },
+      semantic_types: { mon: "Month", rev_usd: "Revenue" },
+      field_display_names: { rev_usd: "Revenue (USD)" },
+      options: { locale: "de-DE" },
+      chart_spec: {
+        chartType: "Bar Chart",
+        encodings: {
+          x: { field: "mon", title: null, labels: false },
+          y: { field: "rev_usd" },
+        },
+      },
+    } as any);
+    expect(out.x_axis?.labels).toEqual(["Jan", "Mär", "Okt"]);
+    expect(out.x_axis?.title).toBeUndefined();
+    expect(out.x_axis?.show_labels).toBe(false);
+    expect(out.y_axis?.title).toBe("Revenue (USD)");
+  });
+
+  it("grounds Flint 1.2 house themes, editorial label/source chrome, and declarative updates", () => {
+    const line = assembleNtcharts({
+      data: {
+        values: [
+          { yr: "2022", s: "Alpha", v: 12 },
+          { yr: "2023", s: "Alpha", v: 18 },
+          { yr: "2022", s: "Beta", v: 15 },
+          { yr: "2023", s: "Beta", v: 11 },
+        ],
+      },
+      theme_spec: "nyt",
+      chart_spec: {
+        chartType: "Line Chart",
+        title: "Alpha overtakes Beta",
+        label: "Figure 2",
+        source: "Source: Annual Survey",
+        encodings: { x: "yr", y: "v", color: "s" },
+      },
+      updates: [
+        { id: "goal-line", ops: [{ op: "annotate-reference", value: { axis: "y", value: 16, text: "Target" } }] },
+        { id: "note-1", ops: [{ op: "annotate-text", targets: [], value: { text: "Peak" } }] },
+      ],
+    } as any);
+    expect(line.options?.legend_position).toBe("series-end");
+    expect(line.references).toEqual([{ axis: "y", value: 16, label: "Target" }]);
+    expect(line._frame).toEqual({ label: "Figure 2", source: "Source: Annual Survey" });
+    expect((line._warnings ?? []).map((w) => w.code)).toContain("updates-not-compiled");
+
+    // Initial set-style emphasis compiles to highlight_ids
+    const bars = assembleNtcharts({
+      data: { values: [{ country: "Japan", gdp: 4.2 }, { country: "Germany", gdp: 4.5 }] },
+      theme_spec: "bbc",
+      chart_spec: {
+        chartType: "Bar Chart",
+        encodings: { x: "country", y: "gdp" },
+      },
+      updates: [
+        {
+          id: "focus-jp",
+          ops: [{ op: "set-style", targets: [{ select: { key: { country: "Japan" } } }], value: { state: "emphasized" } }],
+        },
+      ],
+    } as any);
+    expect(bars._frame?.bottom_rule).toBe(true);
+    expect(bars._frame?.highlight_ids).toHaveLength(1);
+    expect(bars._frame?.highlight_ids?.[0]).toBe(bars.data.series[0].values?.[0].mark?.id);
+  });
+
+  it("compiles Bump, Waterfall, Gantt, Boxplot, Bullet, Bar Table, and dumbbell Ranged Dot Plot", () => {
+    const bump = assembleNtcharts({
+      data: {
+        values: [
+          { yr: "2023", team: "A", rank: 2 },
+          { yr: "2024", team: "A", rank: 1 },
+          { yr: "2023", team: "B", rank: 1 },
+          { yr: "2024", team: "B", rank: 2 },
+        ],
+      },
+      semantic_types: { rank: "Rank" },
+      chart_spec: { chartType: "Bump Chart", encodings: { x: "yr", y: "rank", color: "team" } },
+    } as any);
+    expect(bump.type).toBe("line");
+    expect(bump.y_axis?.reverse).toBe(true);
+    expect([bump.y_axis?.min, bump.y_axis?.max]).toEqual([1, 2]);
+
+    const wf = assembleNtcharts({
+      data: {
+        values: [
+          { step: "Start", amt: 100 },
+          { step: "Product", amt: 40 },
+          { step: "Churn", amt: -15 },
+          { step: "End", amt: 125 },
+        ],
+      },
+      chart_spec: { chartType: "Waterfall Chart", encodings: { x: "step", y: "amt" } },
+    } as any);
+    expect(wf.type).toBe("bar");
+    expect(wf.data.series.map((s) => s.name).sort()).toEqual(["Decrease", "Increase", "Total"]);
+
+    const gantt = assembleNtcharts({
+      data: {
+        values: [
+          { task: "Design", start: "2026-01-01", end: "2026-01-15", phase: "Plan" },
+          { task: "Build", start: "2026-01-10", end: "2026-02-05", phase: "Exec" },
+        ],
+      },
+      chart_spec: { chartType: "Gantt Chart", encodings: { y: "task", x: "start", x2: "end", color: "phase" } },
+    } as any);
+    expect(gantt.type).toBe("bar");
+    expect(gantt.options?.orientation).toBe("horizontal");
+    expect(gantt.y_axis?.format?.kind).toBe("time");
+
+    const box = assembleNtcharts({
+      data: {
+        values: [10, 12, 15, 18, 22, 30].map((v) => ({ grp: "G1", val: v })),
+      },
+      chart_spec: { chartType: "Boxplot", encodings: { x: "grp", y: "val" } },
+    } as any);
+    const bp = box.data.series[0].values?.[0];
+    expect(bp?.low).toBe(10);
+    expect(bp?.high).toBe(30);
+    expect(bp?.y0).toBeLessThan(bp!.mid!);
+    expect(bp?.mid).toBeLessThan(bp!.y);
+
+    const bullet = assembleNtcharts({
+      data: {
+        values: [
+          { kpi: "Revenue", actual: 275, target: 250 },
+          { kpi: "Profit", actual: 85, target: 100 },
+        ],
+      },
+      chart_spec: { chartType: "Bullet Chart", encodings: { y: "kpi", x: "actual", goal: "target" } },
+    } as any);
+    expect(bullet.options?.orientation).toBe("horizontal");
+    expect(bullet.references).toEqual([
+      { axis: "y", category: "Revenue", value: 250 },
+      { axis: "y", category: "Profit", value: 100 },
+    ]);
+
+    const barTable = assembleNtcharts({
+      data: {
+        values: ["A", "B", "C", "D", "E", "F"].map((c, i) => ({ cat: c, rev: (6 - i) * 10 })),
+      },
+      semantic_types: { rev: "Revenue" },
+      chart_spec: {
+        chartType: "Bar Table",
+        encodings: { y: "cat", x: "rev" },
+        chartProperties: { maxRows: 4 },
+      },
+    } as any);
+    expect(barTable.x_axis?.labels).toEqual(["A", "B", "C", "Others"]);
+    expect(barTable.data.series[0].values?.map((p) => p.y)).toEqual([60, 50, 40, 60]);
+
+    const bumpQuad = assembleNtcharts({
+      data: {
+        values: [2012, 2016, 2020, 2024].flatMap((yr, i) => [
+          { yr, country: "US", rank: 1 },
+          { yr, country: "UK", rank: i + 2 },
+        ]),
+      },
+      semantic_types: { yr: "Year", country: "Country", rank: "Rank" },
+      chart_spec: { chartType: "Bump Chart", encodings: { x: "yr", y: "rank", color: "country" } },
+    } as any);
+    expect(bumpQuad.x_axis?.tick_labels).toEqual(["2012", "2016", "2020", "2024"]);
+
+    const barTableMany = assembleNtcharts({
+      data: {
+        values: Array.from({ length: 40 }, (_, i) => ({ emp: `E${i + 1}`, sales: 100 - i })),
+      },
+      semantic_types: { sales: "Amount" },
+      chart_spec: { chartType: "Bar Table", encodings: { y: "emp", x: "sales" } },
+    } as any);
+    expect(barTableMany.x_axis?.labels?.at(-1)).toBe("Others");
+    expect((barTableMany._warnings ?? []).map((w) => w.code)).not.toContain("overflow");
+
+    const rangedDot = assembleNtcharts({
+      data: {
+        values: [
+          { dept: "Eng", yr: "2020", score: 62 },
+          { dept: "Eng", yr: "2025", score: 88 },
+        ],
+      },
+      chart_spec: { chartType: "Ranged Dot Plot", encodings: { y: "dept", x: "score", color: "yr" } },
+    } as any);
+    expect(rangedDot.options?.orientation).toBe("horizontal");
+    expect(rangedDot.data.series[0].values?.[0]).toMatchObject({ y0: 62, y: 88, start_symbol: "○", end_symbol: "•" });
+    expect((rangedDot._warnings ?? []).map((w) => w.code)).not.toContain("chart-type-approximated");
+  });
 });

@@ -1,20 +1,135 @@
 import type { ChartTemplateDef } from "flint-chart/core";
-import { ntScatterPlotDef } from "./scatter.js";
+import { detectBandedAxisFromSemantics } from "flint-chart/core";
+import { categoryKey, categoryLabels, categoryOrder, bandTicks } from "../bands.js";
+import { centerSlots } from "../ticks.js";
+import { Y_LABEL_ROOM } from "../category.js";
+import { colorsForCategories } from "../colormap.js";
 import type { NtInstantiateContext } from "../assemble.js";
+import type { NtDataPoint, NtSeries } from "../types.js";
 
-// A ranged dot plot marks two values per category and joins them. The
-// terminal draws the dots (the categories along x, as its scatter measures
-// along y) but cannot join them.
+const discrete = (t: string | undefined) => t === "nominal" || t === "ordinal";
+
 export const ntRangedDotPlotDef: ChartTemplateDef = {
-  ...ntScatterPlotDef,
   chart: "Ranged Dot Plot",
+  template: { mark: "line" },
   channels: ["x", "y", "color"],
-  instantiate: (spec: any, rawCtx: any) => {
-    ntScatterPlotDef.instantiate(spec, rawCtx);
-    (rawCtx as NtInstantiateContext).warn({
-      severity: "info",
-      code: "chart-type-approximated",
-      message: "drawn as dots: the line joining each category's dots is not shown",
+  markCognitiveChannel: "position",
+  declareLayoutMode: (cs, table) => detectBandedAxisFromSemantics(cs, table, { preferAxis: "y" }) ?? { axisFlags: { y: { banded: true } } },
+  instantiate: (_spec: any, rawCtx: any) => {
+    const ctx = rawCtx as NtInstantiateContext;
+    const { emit, channelSemantics: cs, table } = ctx;
+    if (!cs.x || !cs.y) {
+      throw new Error(`A terminal Ranged Dot Plot needs both x and y.`);
+    }
+    if (discrete(cs.x.type) && discrete(cs.y.type)) {
+      throw new Error(`A terminal Ranged Dot Plot needs a measured axis; got x = ${cs.x.field} (${cs.x.type}), y = ${cs.y.field} (${cs.y.type}).`);
+    }
+
+    const catAxis = discrete(cs.y.type) && !discrete(cs.x.type) ? "y" : "x";
+    const valAxis = catAxis === "y" ? "x" : "y";
+    const horizontal = catAxis === "y";
+    const catCS = cs[catAxis]!;
+    const valCS = cs[valAxis]!;
+    const valFormat = valAxis === "x" ? ctx.ntFormatX : ctx.ntFormatY;
+
+    const ordered = categoryOrder(table, catCS, ctx.encodings?.[catAxis], (rows) => {
+      const nums = rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite);
+      return nums.length ? Math.max(...nums) : 0;
     });
+    const cap = Math.max(1, horizontal ? emit.height - 2 : Math.floor((emit.width - Y_LABEL_ROOM) / 2));
+    const keys = ordered.slice(0, cap);
+    if (ordered.length > keys.length) {
+      ctx.warn({
+        severity: "warning",
+        code: "overflow",
+        message: `kept ${keys.length} of ${ordered.length} ${catCS.field} categories to fit ${horizontal ? emit.height : emit.width} cells`,
+        channel: catAxis,
+        field: catCS.field,
+      } as any);
+    }
+
+    const byCat = new Map<string, Record<string, unknown>[]>();
+    for (const k of keys) byCat.set(k, []);
+    for (const row of table) {
+      const k = categoryKey(row[catCS.field]);
+      if (byCat.has(k)) byCat.get(k)!.push(row);
+    }
+
+    const colorCS = cs.color && discrete(cs.color.type) ? cs.color : undefined;
+    const colorOrder: string[] = [];
+    if (colorCS) {
+      for (const v of colorCS.ordinalSortOrder ?? []) {
+        const s = String(v);
+        if (!colorOrder.includes(s)) colorOrder.push(s);
+      }
+      for (const row of table) {
+        const s = String(row[colorCS.field]);
+        if (!colorOrder.includes(s)) colorOrder.push(s);
+      }
+    }
+
+    const values: NtDataPoint[] = [];
+    for (const k of keys) {
+      const rows = (byCat.get(k) ?? []).filter((r) => Number.isFinite(Number(r[valCS.field])));
+      if (!rows.length) continue;
+      let startRow = rows[0];
+      let endRow = rows[rows.length - 1];
+      if (colorCS && colorOrder.length >= 2) {
+        const first = rows.find((r) => String(r[colorCS.field]) === colorOrder[0]);
+        const last = rows.find((r) => String(r[colorCS.field]) === colorOrder[colorOrder.length - 1]);
+        if (first && last) {
+          startRow = first;
+          endRow = last;
+        }
+      } else if (rows.length > 2) {
+        startRow = rows.reduce((a, b) => (Number(a[valCS.field]) <= Number(b[valCS.field]) ? a : b));
+        endRow = rows.reduce((a, b) => (Number(a[valCS.field]) >= Number(b[valCS.field]) ? a : b));
+      }
+      const y0 = Number(startRow[valCS.field]);
+      const y = Number(endRow[valCS.field]);
+      values.push({
+        x: k,
+        y0,
+        y,
+        start_symbol: "○",
+        end_symbol: "•",
+        mark: ctx.mark(endRow),
+      });
+    }
+
+    const palette = colorCS ? colorsForCategories(colorOrder, colorCS, ctx.encodings?.color) : undefined;
+    const seriesName = colorCS && colorOrder.length >= 2
+      ? `${colorOrder[0]} → ${colorOrder[colorOrder.length - 1]}`
+      : valCS.field;
+    const series: NtSeries[] = [{
+      name: seriesName,
+      values,
+      ...(palette?.length ? { color: palette[palette.length - 1] } : {}),
+    }];
+
+    const display = categoryLabels(keys);
+    emit.type = "bar";
+    emit.x_axis = {
+      type: "category",
+      labels: keys,
+      title: catCS.field,
+    };
+    if (!horizontal) {
+      const ticks = bandTicks(ctx, keys, display, catCS.type === "ordinal" || !!catCS.ordinalSortOrder?.length, centerSlots(keys.length, Math.max(1, emit.width - Y_LABEL_ROOM)), catCS.field, catAxis);
+      if (ticks) emit.x_axis.tick_labels = ticks;
+      else if (display.some((d, i) => d !== keys[i])) emit.x_axis.tick_labels = display;
+    } else if (display.some((d, i) => d !== keys[i])) {
+      emit.x_axis.tick_labels = display;
+    }
+    emit.y_axis = {
+      title: valCS.field,
+      ...(valFormat ? { format: valFormat } : {}),
+    };
+    emit.data.series = series;
+    emit.options = {
+      ...emit.options,
+      ...(horizontal ? { orientation: "horizontal" } : {}),
+      ...(colorCS && colorOrder.length >= 2 ? { show_legend: true } : {}),
+    };
   },
 };

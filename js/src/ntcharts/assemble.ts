@@ -1,8 +1,9 @@
 import { markResolver } from "./marks.js";
 import {
   resolveChannelSemantics, computeZeroDecision, convertTemporalData,
-  computeChannelBudgets, filterOverflow, computeLayout,
-  applyPivot, applyEncodingOverrides, normalizeStaticSeries, resolveThemeSpec,
+  computeChannelBudgets, filterOverflow, computeLayout, computePaddedDomain,
+  applyTransform, applyEncodingOverrides, normalizeStaticSeries, normalizeEncodingShorthand,
+  resolveThemeSpec, withChrome,
 } from "flint-chart/core";
 import type {
   ChartAssemblyInput, ChartTemplateDef, ChannelSemantics, ChartWarning,
@@ -11,8 +12,9 @@ import type {
 import { ntGetTemplateDef, ntSupportedChartTypes } from "./templates/index.js";
 import { resolveBaseSizeShim, deriveStretchCapsShim, applyAggregationShim, aggregationGroupFields } from "./shims.js";
 import { formatSpecToNt, d3TimeToGoLayout } from "./format.js";
-import type { NtSpec, NtSpecOut, NtFormat, NtMark } from "./types.js";
-import { withThemeInks, type ThemeInks } from "./colormap.js";
+import type { NtSpec, NtSpecOut, NtFormat, NtMark, NtFrameMeta, NtReference } from "./types.js";
+import { withThemeInks, withEncodingColorAnnotations, type ThemeInks } from "./colormap.js";
+import { pinFittedXDomain, pinZeroBaselineX } from "./domain.js";
 
 // maxStretch: 1 — terminal charts must not exceed the requested base size
 // (terminal cells are a fixed budget, not a freely growable canvas like
@@ -36,6 +38,7 @@ export interface NtInstantiateContext {
   channelSemantics: Record<string, ChannelSemantics>;
   layout: LayoutResult;
   table: Record<string, unknown>[];
+  fullTable: Record<string, unknown>[];
   encodings: Record<string, any>;
   chartProperties?: Record<string, unknown>;
   canvasSize: { width: number; height: number };
@@ -46,6 +49,76 @@ export interface NtInstantiateContext {
   mark: (row: Record<string, unknown>) => NtMark | undefined;
   ntFormatX?: NtFormat;       // pre-translated axis formats
   ntFormatY?: NtFormat;
+  wantsMarks?: boolean;
+}
+
+function checkLocaleOption(rawLocale: string | undefined, warn: (w: ChartWarning) => void): string | undefined {
+  if (!rawLocale || typeof rawLocale !== "string") return undefined;
+  const trimmed = rawLocale.trim();
+  if (!trimmed || /^en(-|$)/i.test(trimmed)) return undefined;
+  if (!/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(trimmed)) {
+    warn({
+      severity: "warning",
+      code: "unknown-locale",
+      message: `options.locale ${JSON.stringify(rawLocale)} is not a valid BCP 47 language tag; using English calendar names.`,
+    } as ChartWarning);
+    return undefined;
+  }
+  if (typeof Intl === "undefined" || typeof Intl.DateTimeFormat !== "function") {
+    warn({
+      severity: "info",
+      code: "locale-names-unavailable",
+      message: `runtime lacks Intl.DateTimeFormat for locale ${JSON.stringify(trimmed)}; using English calendar names.`,
+    } as ChartWarning);
+    return undefined;
+  }
+  try {
+    const supported = Intl.DateTimeFormat.supportedLocalesOf([trimmed]);
+    if (!supported.length) {
+      warn({
+        severity: "info",
+        code: "locale-names-unavailable",
+        message: `runtime has no date names for locale ${JSON.stringify(trimmed)}; using English calendar names.`,
+      } as ChartWarning);
+      return undefined;
+    }
+    const fmt = new Intl.DateTimeFormat(trimmed, { month: "long", timeZone: "UTC" });
+    const jan = fmt.format(new Date(Date.UTC(2026, 0, 15)));
+    if (!jan || /^\d+$/.test(jan)) {
+      warn({
+        severity: "info",
+        code: "locale-names-unavailable",
+        message: `runtime gives numeric months for locale ${JSON.stringify(trimmed)}; using English calendar names.`,
+      } as ChartWarning);
+      return undefined;
+    }
+    return trimmed;
+  } catch {
+    warn({
+      severity: "warning",
+      code: "unknown-locale",
+      message: `options.locale ${JSON.stringify(rawLocale)} is not recognized by Intl; using English calendar names.`,
+    } as ChartWarning);
+    return undefined;
+  }
+}
+
+function resolveSemanticsSafe(
+  encodings: Record<string, any>,
+  data: Record<string, unknown>[],
+  semanticTypes: ChartAssemblyInput["semantic_types"],
+  convertedData: Record<string, unknown>[],
+  chartType: string,
+  locale: string | undefined,
+): Record<string, ChannelSemantics> {
+  if (locale) {
+    try {
+      return (resolveChannelSemantics as any)(encodings, data, semanticTypes, convertedData, { chartType, locale });
+    } catch {
+      // Fallback to default English resolution if QuickJS Intl lacks full support.
+    }
+  }
+  return (resolveChannelSemantics as any)(encodings, data, semanticTypes, convertedData, { chartType });
 }
 
 export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
@@ -57,8 +130,10 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
     throw new Error(`Unknown chart type "${chartType}". Supported: ${ntSupportedChartTypes().join(", ")}. ` +
       `To draw other chart types as an image, add "renderer": "raster" to the input.`);
   }
-  const semanticTypes = input.semantic_types ?? {};
+  const rawEncs = normalizeEncodingShorthand(input.chart_spec.encodings ?? {});
+  const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, rawEncs as Record<string, any>);
   const rawData: Record<string, unknown>[] = (input.data as any).values ?? [];
+  const locale = checkLocaleOption(input.options?.locale, warn);
 
   // Sizes: interpreted in CELLS throughout.
   const ceiling = input.chart_spec.canvasSize;
@@ -66,32 +141,32 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   const caps = deriveStretchCapsShim(baseSize, ceiling, TERMINAL_OPTIONS.maxStretch);
 
   // PRE-PHASE
-  const normalized = normalizeStaticSeries(input.chart_spec.encodings ?? {}, rawData, semanticTypes);
+  const normalized = normalizeStaticSeries(rawEncs, rawData, semanticTypes, chartType);
   let data = normalized.data;
 
-  // Preliminary typing so pivot/overrides see resolved types.
+  // Preliminary typing so transform/overrides see resolved types.
   const prelimConverted = convertTemporalData(data, semanticTypes);
-  const prelim = resolveChannelSemantics(normalized.encodings, data, semanticTypes, prelimConverted);
+  const prelim = resolveSemanticsSafe(normalized.encodings, data, semanticTypes, prelimConverted, template.chart, locale);
   const typedEncodings: Record<string, any> = {};
   for (const [ch, enc] of Object.entries(normalized.encodings)) {
     if (!enc) continue;
     typedEncodings[ch] = { ...(enc as object), type: (enc as any).type ?? prelim[ch]?.type };
   }
 
-  // Pivot (may re-dispatch chart type within our registry).
-  const pivoted = applyPivot(template, typedEncodings, data, input.chart_spec.chartProperties, ntGetTemplateDef);
-  if (pivoted.chartType && pivoted.chartType !== template.chart) {
-    const next = ntGetTemplateDef(pivoted.chartType);
+  // Transform (two-axis chartType + arrange model, plus legacy pivot compatibility).
+  const transformed = applyTransform(template, typedEncodings, data, input.chart_spec.chartProperties, ntGetTemplateDef);
+  if (transformed.chartType && transformed.chartType !== template.chart) {
+    const next = ntGetTemplateDef(transformed.chartType);
     if (next) template = next;
   }
-  const composed = applyEncodingOverrides(template, pivoted.encodings, input.chart_spec.chartProperties);
+  const composed = applyEncodingOverrides(template, transformed.encodings, input.chart_spec.chartProperties);
   // A third argument lets a terminal template say what it changed.
   const encodings = (template.normalizeEncodings as any)?.(composed, data, warn) ?? composed;
   data = applyAggregationShim(encodings, data);
 
   // PHASE 0: semantics + zero.
   const convertedData = convertTemporalData(data, semanticTypes);
-  const channelSemantics = resolveChannelSemantics(encodings, data, semanticTypes, convertedData);
+  const channelSemantics = resolveSemanticsSafe(encodings, data, semanticTypes, convertedData, template.chart, locale);
   const markType = (template.template as any)?.mark ?? "point";
   for (const axis of ["x", "y"] as const) {
     const cs = channelSemantics[axis];
@@ -113,8 +188,12 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   const overflow = filterOverflow(channelSemantics, declaration, encodings, convertedData, budgets, new Set([markType]));
   // `truncations` restates every entry of `warnings` with layout bookkeeping
   // (keptValues, placeholder) attached; surfacing both would report each
-  // overflow twice.
-  warnings.push(...overflow.warnings);
+  // overflow twice. Bar Table rolls full pre-overflow data into "Others" (or
+  // emits its own omission count when rollup is disabled), so Phase 1's
+  // category-budget truncation warning does not apply to it.
+  if (template.chart !== "Bar Table") {
+    warnings.push(...overflow.warnings);
+  }
   // NOTE (signature delta): OverflowResult exposes the post-overflow rows as
   // `filteredData`, not `values` (the brief's field name was wrong).
   const layout = computeLayout(channelSemantics, declaration, overflow.filteredData, baseSize, options, budgets.facetGrid);
@@ -143,20 +222,25 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   if (input.chart_spec.title) emit.title = input.chart_spec.title;
   if (input.chart_spec.subtitle) emit.subtitle = input.chart_spec.subtitle;
   const ctx: NtInstantiateContext = {
-    channelSemantics, layout, table: overflow.filteredData, encodings,
+    channelSemantics, layout, table: overflow.filteredData, fullTable: rawData, encodings,
     chartProperties: input.chart_spec.chartProperties, canvasSize: baseSize,
     chartType: template.chart, emit, warn, ntFormatX, ntFormatY, semanticTypes,
     // An aggregated mark is identified by what it groups, not by its value.
     mark: markResolver(data, convertedData, aggregationGroupFields(encodings)),
+    wantsMarks: Boolean((input as any).interaction_spec || input.updates?.length),
   };
-  const inks = themeInks((input as any).theme_spec, warn);
-  withThemeInks(inks, () => template!.instantiate(emit as any, ctx as any));
-  terminalStyle(emit, input.chart_spec.chartProperties, inks);
+  const themeProfile = resolveThemeProfile((input as any).theme_spec, input.chart_spec.chrome, warn);
+  withThemeInks(themeProfile?.inks, () => template!.instantiate(emit as any, ctx as any));
+  applyReversedAxes(emit, channelSemantics);
+  applyChannelDisplayAndAxes(emit, encodings, channelSemantics, input.field_display_names);
+  terminalStyle(emit, input.chart_spec.chartProperties, themeProfile);
   applyLogScale(emit, input.chart_spec.chartProperties, channelSemantics, warn);
-  warnUnfittedX(emit, channelSemantics, warn);
+  fitNumericXAxis(emit, input.chart_spec.chartProperties, channelSemantics, overflow.filteredData);
+  const frame = applyEditorialAndUpdates(emit, input, themeProfile, warn);
 
   const result: NtSpecOut = { ...emit };
   if (warnings.length) result._warnings = warnings;
+  if (frame && Object.keys(frame).length > 0) result._frame = frame;
   result._width = emit.width;
   result._height = emit.height;
   return result;
@@ -185,7 +269,7 @@ function applyAxisProperties(
     const cs = channelSemantics[axis];
     const zeroChoice = chartProperties[`includeZero_${axis}`];
     if (zeroChoice === true || zeroChoice === false) {
-      if (axis === "y" && positional && cs?.type === "quantitative" && cs.zero) {
+      if (positional && cs?.type === "quantitative" && cs.zero) {
         cs.zero = {
           ...cs.zero,
           zero: zeroChoice,
@@ -196,7 +280,7 @@ function applyAxisProperties(
           severity: "info",
           code: "chart-property-unsupported",
           message: `includeZero_${axis} has no effect on a terminal ${template.chart}` +
-            (axis === "x" ? ": the X axis range always follows the data." : ": its value axis always starts at zero."),
+            (axis === "x" ? ": its X axis is not a numeric value axis." : ": its value axis always starts at zero."),
           channel: axis,
           field: cs?.field,
         } as ChartWarning);
@@ -241,9 +325,14 @@ function applyLogScale(
     }
     const target = axis === "x" ? (emit.x_axis ??= {}) : (emit.y_axis ??= {});
     target.scale = "log";
+    delete target.reverse;
     if (axis === "y" && emit.y_axis) {
       delete emit.y_axis.min;
       delete emit.y_axis.max;
+    }
+    if (axis === "x" && emit.x_axis) {
+      delete emit.x_axis.min;
+      delete emit.x_axis.max;
     }
   }
 }
@@ -274,22 +363,121 @@ function logScaleBlocker(emit: NtSpec, axis: "x" | "y"): string | undefined {
 // Share of a numeric X axis the data may leave empty before the chart says so.
 const UNFITTED_X_SHARE = 0.4;
 
-// warnUnfittedX says when a numeric X axis reaches far past the data. An
-// ntcharts line chart's numeric X range always takes in 0 (its spec has no X
-// min/max; scatter plots fit X to their points), so data far from zero sits in
-// part of the width where flint would fit the axis to it.
-function warnUnfittedX(emit: NtSpec, channelSemantics: Record<string, ChannelSemantics>, warn: (w: ChartWarning) => void): void {
-  if (emit.type !== "line" || emit.x_axis?.type !== "value" || emit.x_axis.scale === "log") return;
-  const xs = emit.data.series.flatMap((s) => (s.values ?? []).map((p) => p.x)).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+// fitNumericXAxis pins numeric X min/max on line and scatter charts when
+// `includeZero_x` was explicitly requested, or on a numeric line chart whose
+// data sits far from 0 (leaving > 40% of a 0-anchored axis empty) while
+// Flint's zero decision excludes 0.
+function fitNumericXAxis(
+  emit: NtSpec,
+  chartProperties: Record<string, unknown> | undefined,
+  channelSemantics: Record<string, ChannelSemantics>,
+  table: Record<string, unknown>[],
+): void {
+  if ((emit.type !== "line" && emit.type !== "scatter") || emit.x_axis?.scale === "log") return;
+  const isNumericX = emit.x_axis?.type === "value" || (emit.type === "scatter" && !emit.x_axis?.type);
+  if (!isNumericX) return;
+
+  const explicitZero = chartProperties?.includeZero_x;
+  if (explicitZero === true) {
+    pinZeroBaselineX(emit, channelSemantics, table);
+    return;
+  }
+  if (explicitZero === false) {
+    pinFittedXDomain(emit, channelSemantics, table);
+    return;
+  }
+  if (emit.type !== "line") return;
+
+  const xs = emit.data.series
+    .flatMap((s) => (s.values ?? []).map((p) => p.x))
+    .filter((x): x is number => typeof x === "number" && Number.isFinite(x));
   if (!xs.length) return;
   const lo = Math.min(...xs), hi = Math.max(...xs);
-  const cs = Object.values(channelSemantics).find((c) => c?.field === emit.x_axis?.title);
+  const cs = channelSemantics.x ?? Object.values(channelSemantics).find((c) => c?.field === emit.x_axis?.title);
   if (cs?.zero?.zero) return;
   const drawn = Math.max(1, hi) - Math.min(0, lo);
   if (drawn > 0 && 1 - (hi - lo) / drawn > UNFITTED_X_SHARE) {
-    warn({ severity: "info", code: "x-axis-from-zero",
-      message: `the terminal's numeric X axis starts at 0, so ${emit.x_axis.title ?? "the data"} (${+lo.toPrecision(3)}–${+hi.toPrecision(3)}) fills ${Math.round(100 * (hi - lo) / drawn)}% of its width`,
-      channel: "x", field: cs?.field } as ChartWarning);
+    const pad = cs?.zero?.domainPadFraction || OVERRIDE_DOMAIN_PAD;
+    const padded = computePaddedDomain(xs, pad);
+    if (padded) {
+      emit.x_axis ??= {};
+      emit.x_axis.min = xs.every((v) => v >= 0) ? Math.max(0, padded[0]) : padded[0];
+      emit.x_axis.max = xs.every((v) => v <= 0) ? Math.min(0, padded[1]) : padded[1];
+    }
+  }
+}
+
+function applyReversedAxes(emit: NtSpec, channelSemantics: Record<string, ChannelSemantics>): void {
+  if (emit.type === "heatmap" || emit.type === "sparkline" || emit.type === "bar") return;
+  if (channelSemantics.y?.reversed && emit.y_axis?.scale !== "log") {
+    emit.y_axis = { ...emit.y_axis, reverse: true };
+  }
+  if (channelSemantics.x?.reversed && emit.x_axis?.scale !== "log" && emit.x_axis?.type !== "time") {
+    emit.x_axis = { ...emit.x_axis, reverse: true };
+  }
+}
+
+function applyChannelDisplayAndAxes(
+  emit: NtSpec,
+  encodings: Record<string, any>,
+  channelSemantics: Record<string, ChannelSemantics>,
+  displayNames: Record<string, string> | undefined,
+): void {
+  const horizontalBar = emit.type === "bar" && emit.options?.orientation === "horizontal";
+  // On horizontal bars, ntcharts keeps category labels on x_axis and value measure on y_axis,
+  // while Flint encodings put category on y and measure on x.
+  const xEnc = horizontalBar ? encodings?.y : encodings?.x;
+  const yEnc = horizontalBar ? encodings?.x : encodings?.y;
+  const xCS = horizontalBar ? channelSemantics?.y : channelSemantics?.x;
+  const yCS = horizontalBar ? channelSemantics?.x : channelSemantics?.y;
+
+  if (displayNames) {
+    if (emit.x_axis?.title && displayNames[emit.x_axis.title]) {
+      emit.x_axis.title = displayNames[emit.x_axis.title];
+    }
+    if (emit.y_axis?.title && displayNames[emit.y_axis.title]) {
+      emit.y_axis.title = displayNames[emit.y_axis.title];
+    }
+    if (emit.y2_axis?.title && displayNames[emit.y2_axis.title]) {
+      emit.y2_axis.title = displayNames[emit.y2_axis.title];
+    }
+    for (const s of emit.data.series) {
+      if (s.name && displayNames[s.name]) {
+        s.name = displayNames[s.name];
+      }
+    }
+  }
+
+  if (xEnc && typeof xEnc === "object" && !Array.isArray(xEnc)) {
+    if (xEnc.title === null) {
+      if (emit.x_axis) delete emit.x_axis.title;
+    } else if (typeof xEnc.title === "string") {
+      emit.x_axis = { ...emit.x_axis, title: xEnc.title };
+    }
+    if (xEnc.axis === false) {
+      emit.x_axis = { ...emit.x_axis, show: false };
+      delete emit.x_axis.title;
+    } else if (xEnc.labels === false) {
+      emit.x_axis = { ...emit.x_axis, show_labels: false };
+    }
+  } else if (xCS && displayNames?.[xCS.field] && emit.x_axis?.title === xCS.field) {
+    emit.x_axis.title = displayNames[xCS.field];
+  }
+
+  if (yEnc && typeof yEnc === "object" && !Array.isArray(yEnc)) {
+    if (yEnc.title === null) {
+      if (emit.y_axis) delete emit.y_axis.title;
+    } else if (typeof yEnc.title === "string") {
+      emit.y_axis = { ...emit.y_axis, title: yEnc.title };
+    }
+    if (yEnc.axis === false) {
+      emit.y_axis = { ...emit.y_axis, show: false };
+      delete emit.y_axis.title;
+    } else if (yEnc.labels === false) {
+      emit.y_axis = { ...emit.y_axis, show_labels: false };
+    }
+  } else if (yCS && displayNames?.[yCS.field] && emit.y_axis?.title === yCS.field) {
+    emit.y_axis.title = displayNames[yCS.field];
   }
 }
 
@@ -301,10 +489,19 @@ function axisFormat(cs: ChannelSemantics | undefined, warn: (w: ChartWarning) =>
   return formatSpecToNt(cs.format, warn);
 }
 
-// themeInks reads the series inks of a Flint theme (`theme_spec`: a preset
-// name or a ThemeSpec). Only series colours carry over: a theme's text and
-// axis inks are chosen for its own canvas, and a terminal brings its own.
-function themeInks(themeSpec: unknown, warn: (w: ChartWarning) => void): ThemeInks | undefined {
+interface ThemeProfile {
+  inks?: ThemeInks;
+  legendPlacement?: "top" | "bottom" | "none" | "series-end";
+  dataLabelsShow?: "always" | "whenTheyFit" | "never";
+  linePoints?: boolean;
+  topRule?: boolean;
+  bottomRule?: boolean;
+}
+
+// resolveThemeProfile grounds a Flint theme (`theme_spec`: a preset name or a
+// ThemeSpec) into terminal-compatible series inks, legend placement, bar
+// value-label policy, line vertex markers, and editorial header/footer rules.
+function resolveThemeProfile(themeSpec: unknown, chrome: unknown, warn: (w: ChartWarning) => void): ThemeProfile | undefined {
   if (themeSpec == null) return undefined;
   let spec: any;
   try {
@@ -312,15 +509,44 @@ function themeInks(themeSpec: unknown, warn: (w: ChartWarning) => void): ThemeIn
   } catch {
     spec = undefined;
   }
-  const series = spec?.ink?.series;
-  if (!series) {
+  if (!spec) {
     warn({ severity: "info", code: "theme-unknown", message: `theme ${JSON.stringify(themeSpec)} has no series inks the terminal can use` } as ChartWarning);
     return undefined;
   }
-  return {
-    categorical: series.categorical, single: series.single,
-    sequential: series.sequential?.stops, diverging: series.diverging?.stops,
-  };
+  const chromed = withChrome(spec, chrome as any) ?? spec;
+  const series = spec?.ink?.series;
+  const inks: ThemeInks | undefined = series
+    ? {
+        categorical: series.categorical,
+        single: series.single,
+        sequential: series.sequential?.stops,
+        diverging: series.diverging?.stops,
+      }
+    : undefined;
+  if (!inks) {
+    warn({ severity: "info", code: "theme-unknown", message: `theme ${JSON.stringify(themeSpec)} has no series inks the terminal can use` } as ChartWarning);
+  }
+
+  const rawPlacements: string[] = Array.isArray(spec?.legend?.placement)
+    ? spec.legend.placement
+    : typeof spec?.legend?.placement === "string"
+      ? [spec.legend.placement]
+      : [];
+  let legendPlacement: ThemeProfile["legendPlacement"];
+  for (const p of rawPlacements) {
+    if (p === "seriesEnd" || p === "series-end") { legendPlacement = "series-end"; break; }
+    if (p === "bottom") { legendPlacement = "bottom"; break; }
+    if (p === "none") { legendPlacement = "none"; break; }
+    if (p === "top") { legendPlacement = "top"; break; }
+  }
+
+  const dataLabelsShow = spec?.dataLabels?.show;
+  const linePoints = spec?.geometry?.line?.points === true;
+  const furniture: any[] = Array.isArray(chromed?.furniture) ? chromed.furniture : [];
+  const topRule = furniture.some((f) => f?.kind === "headerRule" || f?.kind === "tab" || (f?.kind === "rule" && f?.edge === "top"));
+  const bottomRule = furniture.some((f) => f?.kind === "footerRule" || (f?.kind === "rule" && f?.edge === "bottom"));
+
+  return { inks, legendPlacement, dataLabelsShow, linePoints, topRule, bottomRule };
 }
 
 const SYMBOLS = ["•", "×", "+", "○", "◆", "□", "△", "◇"];
@@ -331,24 +557,173 @@ const SYMBOLS = ["•", "×", "+", "○", "◆", "□", "△", "◇"];
 // - a chart with a measured Y axis labels round values (nice ticks, as
 //   Flint's quantitative scales do);
 // - a line or scatter chart draws the zero line when its Y range crosses zero;
-// - `chartProperties.legend` (top, bottom, none) tells a framing host where the legend goes;
+// - `chartProperties.legend` (top, bottom, none, series-end) or the theme's
+//   placement tells a framing host where the legend goes;
 // - a single series takes the theme's single ink.
-function terminalStyle(emit: NtSpec, props: Record<string, unknown> | undefined, inks: ThemeInks | undefined): void {
+function terminalStyle(emit: NtSpec, props: Record<string, unknown> | undefined, theme: ThemeProfile | undefined): void {
   const series = emit.data.series;
   if (emit.type === "scatter") {
     let k = 0;
     if (series.length > 1) for (const s of series) if (!s.symbol) s.symbol = SYMBOLS[k++ % SYMBOLS.length];
   }
+  if (emit.type === "line" && theme?.linePoints) {
+    for (const s of series) if (!s.symbol) s.symbol = "•";
+  }
   const combo = emit.type === "bar" && series.some((s) => s.type === "line");
-  if (["line", "scatter", "timeseries", "ohlc"].includes(emit.type) || combo) emit.options = { ...emit.options, nice_ticks: true };
-  if ((emit.type === "line" || emit.type === "scatter") && emit.y_axis?.scale !== "log") {
-    const ys = series.flatMap((s) => (s.values ?? []).map((p) => p.y)).filter(Number.isFinite);
-    const lo = emit.y_axis?.min ?? Math.min(...ys), hi = emit.y_axis?.max ?? Math.max(...ys);
-    // Only where zero sits well inside the range: a line hugging an axis is noise.
-    const margin = 0.05 * (hi - lo);
-    if (lo < -margin && hi > margin) emit.options = { ...emit.options, zero_line: true };
+  const rangeBar = emit.type === "bar" && series.some((s) => (s.values ?? []).some((p) => p.y0 !== undefined || p.low !== undefined || p.high !== undefined));
+  if (["line", "scatter", "timeseries", "ohlc"].includes(emit.type) || combo || rangeBar) {
+    emit.options = { ...emit.options, nice_ticks: true };
+  }
+  if ((emit.type === "line" || emit.type === "scatter" || rangeBar) && emit.y_axis?.scale !== "log") {
+    const ys = series.flatMap((s) => (s.values ?? []).flatMap((p) => [p.y, ...(p.y0 !== undefined ? [p.y0] : [])])).filter(Number.isFinite);
+    if (ys.length) {
+      const lo = emit.y_axis?.min ?? Math.min(...ys), hi = emit.y_axis?.max ?? Math.max(...ys);
+      const margin = 0.05 * (hi - lo);
+      if (lo < -margin && hi > margin) emit.options = { ...emit.options, zero_line: true };
+    }
+  }
+  if (emit.type === "bar" && !combo && !rangeBar && props?.valueLabels === undefined) {
+    if (theme?.dataLabelsShow === "always") {
+      emit.options = { ...emit.options, show_values: true };
+    } else if (theme?.dataLabelsShow === "never" && emit.options?.show_values) {
+      delete emit.options.show_values;
+    }
   }
   const legend = props?.legend;
-  if (legend === "top" || legend === "bottom" || legend === "none") emit.options = { ...emit.options, legend_position: legend };
+  if (legend === "top" || legend === "bottom" || legend === "none" || legend === "series-end") {
+    emit.options = { ...emit.options, legend_position: legend };
+  } else if (theme?.legendPlacement) {
+    if (theme.legendPlacement === "series-end") {
+      if ((emit.type === "line" || emit.type === "timeseries") && series.length > 1 && series.length <= 8) {
+        emit.options = { ...emit.options, legend_position: "series-end" };
+      }
+    } else {
+      emit.options = { ...emit.options, legend_position: theme.legendPlacement };
+    }
+  }
+  const inks = theme?.inks;
   if (inks?.single && series.length === 1 && !series[0].color && emit.type !== "heatmap") series[0].color = inks.single;
+}
+
+function matchesSelectorTarget(target: any, fields: Record<string, unknown>): boolean {
+  const sel = target?.select;
+  if (!sel || typeof sel !== "object") return false;
+  if (sel.key && typeof sel.key === "object") {
+    return Object.entries(sel.key).every(([k, want]) => String(fields[k]) === String(want));
+  }
+  if (sel.where && typeof sel.where === "object") {
+    return Object.entries(sel.where).every(([k, cond]: [string, any]) => {
+      const actual = fields[k];
+      if (cond && typeof cond === "object") {
+        if (Array.isArray(cond.in)) return cond.in.some((v: unknown) => String(v) === String(actual));
+        if (Array.isArray(cond.range) && cond.range.length === 2) {
+          const n = Number(actual);
+          return Number.isFinite(n) && n >= Number(cond.range[0]) && n <= Number(cond.range[1]);
+        }
+      }
+      return String(actual) === String(cond);
+    });
+  }
+  return false;
+}
+function applyEditorialAndUpdates(
+  emit: NtSpec,
+  input: ChartAssemblyInput,
+  theme: ThemeProfile | undefined,
+  warn: (w: ChartWarning) => void,
+): NtFrameMeta | undefined {
+  const frame: NtFrameMeta = {};
+  const label = input.chart_spec.label?.trim();
+  if (label && input.chart_spec.chrome !== false) frame.label = label;
+
+  const rawSource = input.chart_spec.source;
+  const sourceText = typeof rawSource === "string"
+    ? rawSource.trim()
+    : typeof rawSource?.text === "string"
+      ? rawSource.text.trim()
+      : "";
+  if (sourceText) frame.source = sourceText;
+  if (input.chart_spec.chrome !== false) {
+    if (theme?.topRule) frame.top_rule = true;
+    if (theme?.bottomRule) frame.bottom_rule = true;
+  }
+
+  const refs: NtReference[] = [...(emit.references ?? [])];
+  for (const r of input.options?.references ?? []) {
+    if (typeof r === "number" && Number.isFinite(r)) {
+      refs.push({ axis: "y", value: r });
+    }
+  }
+
+  const updates = input.updates ?? [];
+  if (updates.length > 0) {
+    const highlighted = new Set<string>();
+    const uncompiledIds: string[] = [];
+
+    const collectMarks = (): NtMark[] => {
+      const marks: NtMark[] = [];
+      for (const s of emit.data.series) {
+        for (const p of s.values ?? []) if (p.mark) marks.push(p.mark);
+      }
+      for (const c of emit.heat?.cells ?? []) if (c.mark) marks.push(c.mark);
+      return marks;
+    };
+    let allMarks: NtMark[] | undefined;
+
+    for (const u of updates as any[]) {
+      const ops: any[] = Array.isArray(u?.ops) ? u.ops : u?.op ? [u] : [];
+      let handledAllOps = ops.length > 0;
+      for (const op of ops) {
+        if (op?.op === "annotate-reference") {
+          const val = Number(op?.value?.value ?? op?.value);
+          const axis = op?.value?.axis === "x" ? "x" : "y";
+          if (Number.isFinite(val)) {
+            refs.push({
+              axis,
+              value: val,
+              ...(typeof op?.value?.text === "string" ? { label: op.value.text } : {}),
+              ...(typeof op?.value?.color === "string" ? { color: op.value.color } : {}),
+            });
+            continue;
+          }
+        }
+        if (op?.op === "set-style" && op?.value?.state === "emphasized" && Array.isArray(op?.targets)) {
+          allMarks ??= collectMarks();
+          let matchedAny = false;
+          for (const target of op.targets) {
+            if (target && typeof target === "object" && "select" in target) {
+              for (const m of allMarks) {
+                if (matchesSelectorTarget(target, m.fields)) {
+                  highlighted.add(m.id);
+                  matchedAny = true;
+                }
+              }
+            }
+          }
+          if (matchedAny) continue;
+        }
+        handledAllOps = false;
+      }
+      if (!handledAllOps) {
+        uncompiledIds.push(String(u?.id ?? "update"));
+      }
+    }
+
+    if (highlighted.size > 0) {
+      frame.highlight_ids = [...highlighted];
+    }
+    if (uncompiledIds.length > 0) {
+      warn({
+        severity: "info",
+        code: "updates-not-compiled",
+        message: `The spec's ${uncompiledIds.length} update${uncompiledIds.length === 1 ? "" : "s"} (${uncompiledIds.map((id) => `"${id}"`).join(", ")}) ` +
+          "are applied by the interactive runtime once the chart is drawn; this output draws the chart without them.",
+      } as ChartWarning);
+    }
+  }
+
+  if (refs.length > 0) {
+    emit.references = refs;
+  }
+  return Object.keys(frame).length > 0 ? frame : undefined;
 }

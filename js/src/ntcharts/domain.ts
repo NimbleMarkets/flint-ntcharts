@@ -35,3 +35,26 @@ export function pinZeroBaseline(emit: any, cs: any, table: any[]): void {
   if (!ys.length || ys.every((y: number) => y >= 0)) emit.y_axis.min = 0;
   else if (ys.every((y: number) => y <= 0)) emit.y_axis.max = 0;
 }
+
+export function pinFittedXDomain(emit: any, cs: any, table: any[]): void {
+  const decision = cs.x?.zero;
+  const field = cs.x?.field;
+  if (!decision || decision.zero || !(decision.domainPadFraction > 0) || field == null) return;
+  const values = table
+    .map((row: any) => Number(row[field]))
+    .filter((v: number) => Number.isFinite(v));
+  const padded = computePaddedDomain(values, decision.domainPadFraction);
+  if (padded) {
+    emit.x_axis ??= {};
+    emit.x_axis.min = values.every((v: number) => v >= 0) ? Math.max(0, padded[0]) : padded[0];
+    emit.x_axis.max = values.every((v: number) => v <= 0) ? Math.min(0, padded[1]) : padded[1];
+  }
+}
+
+export function pinZeroBaselineX(emit: any, cs: any, table: any[]): void {
+  const field = cs.x?.field;
+  const xs = table.map((r: any) => Number(r[field])).filter(Number.isFinite);
+  emit.x_axis ??= {};
+  if (!xs.length || xs.every((x: number) => x >= 0)) emit.x_axis.min = 0;
+  else if (xs.every((x: number) => x <= 0)) emit.x_axis.max = 0;
+}

@@ -51,11 +51,40 @@ func sniff(raw []byte) (docKind, error) {
 type renderedMsg struct {
 	view        string
 	interactive *spec.InteractiveModel
+	highlights  []string
 	top, bottom []string
+	right       []string
+	plotW       int
 	img         image.Image // set instead of view by a raster render
 	warnings    []envelope.Warning
 	err         error
 	gen         int
+}
+
+func hasProducerMarks(s spec.Spec) bool {
+	for _, ser := range s.Data.Series {
+		for _, p := range ser.Values {
+			if p.Mark != nil {
+				return true
+			}
+		}
+	}
+	if s.Heat != nil {
+		for _, c := range s.Heat.Cells {
+			if c.Mark != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isInteractiveKind(t spec.ChartType) bool {
+	switch t {
+	case spec.ChartTypeBar, spec.ChartTypeScatter, spec.ChartTypeHeatmap, spec.ChartTypeLine, spec.ChartTypeTimeSeries:
+		return true
+	}
+	return false
 }
 
 // renderDoc compiles/builds raw into a chart view sized w×h (the chart area,
@@ -79,6 +108,21 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 	}
 	var s spec.Spec
 	var warnings []envelope.Warning
+	var frameMeta *envelope.FrameMeta
+	compileText := func(copts ...envelope.Option) (spec.Spec, []envelope.Warning, *envelope.FrameMeta, error) {
+		if rc, ok := compiler.(ResultCompiler); ok {
+			res, cerr := rc.CompileResult(context.Background(), raw, copts...)
+			if cerr != nil {
+				return spec.Spec{}, nil, nil, cerr
+			}
+			if res.Spec == nil {
+				return spec.Spec{}, res.Warnings, res.Frame, fmt.Errorf("compiler returned no text spec")
+			}
+			return *res.Spec, res.Warnings, res.Frame, nil
+		}
+		sp, ws, cerr := compiler.Compile(context.Background(), raw, copts...)
+		return sp, ws, nil, cerr
+	}
 	switch kind {
 	case docFlint:
 		if opts.Renderer != "" && opts.Renderer != "text" && opts.Renderer != "raster" {
@@ -94,10 +138,12 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 			warnings = append(warnings, *reason)
 			copts = append(copts, envelope.WithRenderer("text"))
 			var terr error
-			s, _, terr = compiler.Compile(context.Background(), raw, copts...)
+			var fm *envelope.FrameMeta
+			s, _, fm, terr = compileText(copts...)
 			if terr != nil {
 				return renderedMsg{err: fmt.Errorf("raster renderer: %s; the text renderer cannot draw it either (%w)", strings.TrimSuffix(reason.Message, "; showing the text chart"), terr)}
 			}
+			frameMeta = fm
 			break
 		}
 		if opts.Renderer == "text" {
@@ -105,7 +151,7 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 			copts = append(copts, envelope.WithRenderer("text"))
 		}
 		var cw []envelope.Warning
-		s, cw, err = compiler.Compile(context.Background(), raw, copts...)
+		s, cw, frameMeta, err = compileText(copts...)
 		if err != nil {
 			if opts.Renderer == "text" {
 				return renderedMsg{err: fmt.Errorf("the text renderer cannot draw this chart (%w); switch to the raster renderer", err)}
@@ -115,8 +161,9 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 		warnings = cw
 	case docEnvelope:
 		var env struct {
-			Spec     spec.Spec          `json:"spec"`
-			Warnings []envelope.Warning `json:"warnings"`
+			Spec     spec.Spec           `json:"spec"`
+			Warnings []envelope.Warning  `json:"warnings"`
+			Frame    *envelope.FrameMeta `json:"frame"`
 		}
 		if err := json.Unmarshal(raw, &env); err != nil {
 			return renderedMsg{err: fmt.Errorf("bad envelope: %w", err)}
@@ -124,6 +171,7 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 		s = env.Spec
 		s.Width, s.Height = w, h
 		warnings = env.Warnings
+		frameMeta = env.Frame
 	case docSpec:
 		if err := json.Unmarshal(raw, &s); err != nil {
 			return renderedMsg{err: fmt.Errorf("bad ntcharts-spec: %w", err)}
@@ -133,24 +181,46 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 	if err := s.Validate(); err != nil {
 		return renderedMsg{err: err}
 	}
-	if opts.Interactive && (s.Type == spec.ChartTypeBar || s.Type == spec.ChartTypeScatter || s.Type == spec.ChartTypeHeatmap) && !spec.IsCategoricalCombo(s) {
-		top, bottom, plot, cerr := frameChrome(s, w, h)
+	if opts.Interactive && isInteractiveKind(s.Type) && hasProducerMarks(s) {
+		top, bottom, plotW, plotH, useSeriesEnd, cerr := frameLayout(s, frameMeta, w, h)
 		if cerr != nil {
 			return renderedMsg{err: cerr}
 		}
 		is := s
-		is.Width, is.Height = w, plot
+		is.Width, is.Height = plotW, plotH
 		model, err := spec.BuildInteractive(is)
 		if err == nil {
-			rows := append(append(append([]string(nil), top...), model.View()), bottom...)
-			return renderedMsg{view: strings.Join(rows, "\n"), interactive: model, top: top, bottom: bottom, warnings: warnings}
+			var highlights []string
+			if frameMeta != nil && len(frameMeta.HighlightIDs) > 0 {
+				if _, herr := model.Highlight(frameMeta.HighlightIDs...); herr == nil {
+					highlights = append([]string(nil), frameMeta.HighlightIDs...)
+				}
+			}
+			var right []string
+			plotText := model.View()
+			if useSeriesEnd {
+				built, _ := spec.Build(is)
+				right = seriesEndRows(is, built, w-plotW, plotH)
+				plotText = joinPlotRight(plotText, right, plotW)
+			}
+			rows := append(append(append([]string(nil), top...), plotText), bottom...)
+			return renderedMsg{
+				view:        strings.Join(rows, "\n"),
+				interactive: model,
+				highlights:  highlights,
+				top:         top,
+				bottom:      bottom,
+				right:       right,
+				plotW:       plotW,
+				warnings:    warnings,
+			}
 		}
 		// Selection is an extra: a spec whose marks cannot be selected (missing
 		// or repeated mark IDs, say) still draws as a plain chart below.
 		warnings = append(warnings, envelope.Warning{Severity: "info", Code: "interaction-unavailable",
 			Message: "this chart cannot be made selectable (" + err.Error() + "); showing it without selection"})
 	}
-	view, err := FramedView(s, w, h)
+	view, err := FramedViewWithMeta(s, frameMeta, w, h)
 	if err != nil {
 		return renderedMsg{err: err}
 	}
@@ -197,7 +267,17 @@ func RenderFrame(c Compiler, raw []byte, w, h int, opts FrameOptions) (Frame, er
 	if m.err != nil {
 		return Frame{}, m.err
 	}
-	return Frame{Text: m.view, Image: m.img, Interactive: m.interactive, Warnings: m.warnings, top: m.top, bottom: m.bottom}, nil
+	return Frame{
+		Text:              m.view,
+		Image:             m.img,
+		Interactive:       m.interactive,
+		Warnings:          m.warnings,
+		InitialHighlights: m.highlights,
+		top:               m.top,
+		bottom:            m.bottom,
+		right:             m.right,
+		plotW:             m.plotW,
+	}, nil
 }
 
 // ToggleRenderer returns the renderer override that flips the chart on screen:

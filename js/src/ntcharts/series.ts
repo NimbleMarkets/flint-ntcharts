@@ -11,8 +11,10 @@ export function splitSeries(
   table: Record<string, unknown>[],
   channelSemantics: Record<string, ChannelSemantics>,
   pointOf: (row: Record<string, unknown>) => NtDataPoint,
+  encodings?: Record<string, any>,
 ): NtSeries[] {
   const groupCS = channelSemantics.color ?? channelSemantics.group;
+  const groupEnc = channelSemantics.color ? encodings?.color : encodings?.group;
   const yField = channelSemantics.y?.field ?? "value";
   if (!groupCS || groupCS.type === "quantitative") {
     return [{ name: String(yField), values: table.map(pointOf) }];
@@ -26,7 +28,7 @@ export function splitSeries(
     if (!buckets.has(key)) { order.push(key); buckets.set(key, []); }
     buckets.get(key)!.push(pointOf(row));
   }
-  const palette = colorsForCategories(order, groupCS);
+  const palette = colorsForCategories(order, groupCS, groupEnc);
   // Assign color by position in the full `order` list BEFORE filtering out
   // empty buckets: an empty preferred category (e.g. a canonical
   // ordinalSortOrder entry with zero rows in this dataset) must not shift

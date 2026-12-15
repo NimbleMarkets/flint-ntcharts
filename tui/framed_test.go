@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NimbleMarkets/flint-ntcharts/envelope"
 	"github.com/NimbleMarkets/ntcharts/v2/spec"
 )
 
@@ -86,5 +87,58 @@ func TestFramedViewShowsAHeatmapRamp(t *testing.T) {
 	}
 	if strings.TrimSpace(lines[1]) != "" {
 		t.Fatalf("the ramp must keep a row clear of the plot: %q", lines[1])
+	}
+}
+
+func TestFramedViewSeriesEndEditorialChromeAndSteppedRamp(t *testing.T) {
+	line := spec.Spec{
+		Type:  spec.ChartTypeLine,
+		Title: "Alpha overtakes Beta",
+		XAxis: spec.XAxis{Type: spec.XAxisCategory, Labels: []string{"2023", "2024", "2025"}},
+		Options: spec.Options{
+			LegendPosition: spec.LegendSeriesEnd,
+			NiceTicks:      true,
+		},
+		Data: spec.Data{Series: []spec.Series{
+			{Name: "Alpha", Color: "#006ba2", Values: []spec.DataPoint{{X: "2023", Y: 10}, {X: "2024", Y: 25}, {X: "2025", Y: 42}}},
+			{Name: "Beta", Color: "#3ebcd2", Values: []spec.DataPoint{{X: "2023", Y: 30}, {X: "2024", Y: 22}, {X: "2025", Y: 18}}},
+		}},
+	}
+	meta := &envelope.FrameMeta{
+		Label:      "Figure 2",
+		Source:     "Source: Annual Survey",
+		BottomRule: true,
+	}
+	out, err := FramedViewWithMeta(line, meta, 56, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := ansi.Strip(out)
+	lines := strings.Split(plain, "\n")
+	if len(lines) != 16 {
+		t.Fatalf("got %d lines, want 16", len(lines))
+	}
+	if lines[0] != "FIGURE 2" {
+		t.Fatalf("expected uppercase kicker on row 0, got %q", lines[0])
+	}
+	if !strings.Contains(plain, "─ Alpha") || !strings.Contains(plain, "─ Beta") {
+		t.Fatalf("expected series-end direct labels in right margin:\n%s", plain)
+	}
+	if !strings.Contains(plain, "Source: Annual Survey") {
+		t.Fatalf("expected source footer:\n%s", plain)
+	}
+
+	// Stepped heatmap breaks show class interval chips in legend.
+	heat := spec.Spec{
+		Type:  spec.ChartTypeHeatmap,
+		Theme: spec.Theme{Gradient: []string{"#2166ac", "#f7f7f7", "#b2182b"}},
+		Heat: &spec.HeatData{
+			Breaks: []float64{0, 10},
+			Cells:  []spec.HeatCell{{X: 0, Y: 0, Z: -3}, {X: 1, Y: 0, Z: 5}, {X: 2, Y: 0, Z: 20}},
+		},
+	}
+	hLines := framedLines(t, heat, 48, 10)
+	if !strings.Contains(hLines[0], "<0") || !strings.Contains(hLines[0], "0–10") || !strings.Contains(hLines[0], "≥10") {
+		t.Fatalf("expected stepped heatmap class legend, got %q", hLines[0])
 	}
 }

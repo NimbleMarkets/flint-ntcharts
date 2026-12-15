@@ -23,7 +23,7 @@ export function compileToNtSpec(inputJSON: string): string {
       throw new Error(`unknown renderer ${JSON.stringify(renderer)}: use "text" (default) or "raster"`);
     }
     const out = assembleNtcharts(input);
-    const { _warnings, _width, _height } = out;
+    const { _warnings, _width, _height, _frame } = out;
     if (_width === undefined || _height === undefined) {
       // Size must always be present in the envelope; a template that forgot
       // to set it is a backend bug, not a recoverable condition.
@@ -39,6 +39,7 @@ export function compileToNtSpec(inputJSON: string): string {
       spec,
       warnings: _warnings ?? [],
       size: { width: _width, height: _height },
+      ...(_frame && Object.keys(_frame).length > 0 ? { frame: _frame } : {}),
     });
   } catch (err) {
     return JSON.stringify({

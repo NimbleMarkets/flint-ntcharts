@@ -5,7 +5,7 @@
 // (core getRecommendedColorScheme) and explicit scheme tables can return;
 // test/colormap.test.ts drives the recommender across the whole semantic-type
 // registry (including cyclic and diverging hints) and fails on any missing name.
-import type { ChannelSemantics } from "flint-chart/core";
+import { normalizeAnnotation, type ChannelSemantics, type SemanticAnnotation } from "flint-chart/core";
 
 const CATEGORICAL: Record<string, string[]> = {
   tableau10: ["#4e79a7", "#f28e2c", "#e15759", "#76b7b2", "#59a14f",
@@ -191,38 +191,94 @@ export function withThemeInks<T>(inks: ThemeInks | undefined, fn: () => T): T {
 
 export function explicitSchemeName(encoding: Record<string, any> | undefined): string | undefined {
   const raw = encoding?.scheme ?? encoding?.scale?.scheme;
+  if (Array.isArray(raw)) return undefined;
   const name = typeof raw === "string" ? raw : typeof raw?.name === "string" ? raw.name : undefined;
   if (!name || name.toLowerCase() === "default") return undefined;
   return name;
 }
 
-export function paletteForScheme(scheme: string | undefined, count?: number): string[] {
+export function explicitSchemeStops(encoding: Record<string, any> | undefined): string[] | undefined {
+  const raw = encoding?.scheme ?? encoding?.scale?.scheme;
+  if (Array.isArray(raw) && raw.length >= 2 && raw.every((s) => typeof s === "string")) {
+    return raw.map((s) => s.trim());
+  }
+  return undefined;
+}
+
+export function resampleRamp(stops: readonly string[], count: number): string[] {
+  if (count <= 0 || stops.length === 0) return [];
+  if (count === 1 || stops.length === 1) return [stops[0]];
+  if (stops.length === count) return [...stops];
+  return Array.from({ length: count }, (_, i) => sampleRampAt(stops, i / (count - 1)));
+}
+
+/**
+ * Fold `encoding.colors` and `encoding.mid` on the `color` or `group` channel
+ * into `semantic_types` so Phase 0 semantics see chart-local overrides.
+ */
+export function withEncodingColorAnnotations(
+  semanticTypes: Record<string, string | SemanticAnnotation>,
+  encodings: Record<string, any> | undefined,
+): Record<string, string | SemanticAnnotation> {
+  const enc = encodings?.color?.field ? encodings.color : encodings?.group?.field ? encodings.group : undefined;
+  if (!enc || typeof enc !== "object" || Array.isArray(enc) || !enc.field) return semanticTypes;
+  if (enc.colors === undefined && enc.mid === undefined) return semanticTypes;
+  const base = normalizeAnnotation(semanticTypes[enc.field]);
+  const folded: SemanticAnnotation = {
+    ...base,
+    semanticType: base.semanticType === "Unknown" ? "" : base.semanticType,
+    ...(typeof enc.mid === "number" && Number.isFinite(enc.mid) ? { divergingMidpoint: enc.mid } : {}),
+    ...(enc.colors && typeof enc.colors === "object"
+      ? { colors: { ...(base.colors ?? {}), ...enc.colors } }
+      : {}),
+  };
+  return { ...semanticTypes, [enc.field]: folded };
+}
+
+export function paletteForScheme(scheme: string | undefined, count?: number, explicit = false): string[] {
   const key = normalizeSchemeKey(scheme);
   if (key in CYCLIC) {
     const stops = CYCLIC[key];
     return sampleCyclicPalette(stops, count && count > 0 ? count : stops.length - 1);
   }
+  if (explicit && key in SEQUENTIAL) {
+    return resampleRamp(SEQUENTIAL[key], Math.max(2, count && count > 0 ? count : 6));
+  }
+  if (explicit && key in CATEGORICAL) {
+    return CATEGORICAL[key];
+  }
   if (theme?.categorical?.length) return theme.categorical;
+  if (key in SEQUENTIAL) {
+    return resampleRamp(SEQUENTIAL[key], Math.max(2, count && count > 0 ? count : 6));
+  }
   return CATEGORICAL[key] ?? CATEGORICAL.tableau10;
 }
 
 /**
  * Resolve discrete series colors for `categories`, honoring Flint 1.2's explicit
- * `encoding.scheme`, cyclic wrap-around palettes, and bound `semanticAnnotation.colors`.
+ * `encoding.scheme` (name or inline stops), `encoding.reverse`, cyclic wrap-around
+ * palettes, and bound `semanticAnnotation.colors` / `encoding.colors`.
  */
 export function colorsForCategories(
   categories: readonly string[],
   cs: ChannelSemantics | undefined,
   encoding?: Record<string, any>,
 ): string[] {
-  const scheme = explicitSchemeName(encoding) ?? cs?.colorScheme?.scheme;
-  const base = paletteForScheme(scheme, categories.length);
-  const rawBound = (cs?.semanticAnnotation as { colors?: Record<string, string> } | undefined)?.colors;
-  if (!rawBound || typeof rawBound !== "object") {
-    return categories.map((_, i) => base[i % base.length]);
+  const inlineStops = explicitSchemeStops(encoding);
+  const explicitName = explicitSchemeName(encoding);
+  const scheme = explicitName ?? cs?.colorScheme?.scheme;
+  let base = inlineStops
+    ? resampleRamp(inlineStops, Math.max(2, categories.length))
+    : paletteForScheme(scheme, categories.length, Boolean(explicitName));
+  if (encoding?.reverse === true) {
+    base = [...base].reverse();
   }
+  const mergedBound = {
+    ...((cs?.semanticAnnotation as { colors?: Record<string, string> } | undefined)?.colors ?? {}),
+    ...(encoding?.colors && typeof encoding.colors === "object" ? encoding.colors : {}),
+  };
   const bound = new Map<string, string>();
-  for (const [k, v] of Object.entries(rawBound)) {
+  for (const [k, v] of Object.entries(mergedBound)) {
     if (typeof v === "string" && v.trim()) {
       bound.set(k.trim().toLowerCase(), v.trim());
     }
@@ -245,12 +301,179 @@ export function colorsForCategories(
   });
 }
 
-export function gradientForScheme(scheme: string | undefined): string[] {
+export function gradientForScheme(scheme: string | undefined, explicit = false): string[] {
   const key = normalizeSchemeKey(scheme);
   if (key in CYCLIC) return CYCLIC[key];
+  if (explicit && key in SEQUENTIAL) return SEQUENTIAL[key];
   const themed = DIVERGING.has(key) ? theme?.diverging : theme?.sequential;
   if (themed?.length) return themed;
   return SEQUENTIAL[key] ?? SEQUENTIAL.viridis;
+}
+
+export interface HeatmapScaleResolution {
+  gradient: string[];
+  min_value?: number;
+  max_value?: number;
+  breaks?: number[];
+}
+
+const ROUND_STEPS = [1, 5, 2, 2.5];
+
+function roundBinBreaks(min: number, max: number, count: number): number[] | undefined {
+  if (!(count >= 2) || !Number.isFinite(min) || !Number.isFinite(max) || !(max > min)) return undefined;
+  const raw = (max - min) / count;
+  let best: { edges: number[]; cost: number } | undefined;
+  for (let exp = Math.floor(Math.log10(raw)) - 1; exp <= Math.floor(Math.log10(raw)) + 1; exp++) {
+    for (const unit of ROUND_STEPS) {
+      const step = unit * 10 ** exp;
+      const first = Math.round(((min + max) / 2 - (step * (count - 2)) / 2) / step) * step;
+      const edges = Array.from({ length: count - 1 }, (_, i) => Number((first + i * step).toPrecision(12)));
+      if (edges[0] <= min || edges[edges.length - 1] >= max) continue;
+      const cost = Math.abs(edges[0] - min - step) / step + Math.abs(max - edges[edges.length - 1] - step) / step;
+      if (!best || cost < best.cost) best = { edges, cost };
+    }
+  }
+  return best?.edges;
+}
+
+function quantileSorted(sorted: readonly number[], q: number): number {
+  const pos = q * (sorted.length - 1);
+  const lo = Math.floor(pos);
+  return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (pos - lo);
+}
+
+function skewedDivergingClasses(
+  values: readonly number[],
+  pivot: number,
+  classes = 7,
+): { breaks: number[]; below: number; above: number; neutral: boolean } | undefined {
+  if (!Number.isFinite(pivot)) return undefined;
+  const distances = values.filter(Number.isFinite).map((v) => Math.abs(v - pivot)).sort((a, b) => a - b);
+  if (distances.length < 10) return undefined;
+  const p95 = quantileSorted(distances, 0.95);
+  if (!(p95 > 0) || distances[distances.length - 1] <= 3 * p95) return undefined;
+  const perSide = Math.max(1, Math.min(Math.floor(classes / 2), Math.max(2, Math.floor(Math.sqrt(distances.length) / 2))));
+  const exact = Array.from({ length: perSide }, (_, i) => quantileSorted(distances, (0.95 * (i + 1)) / perSide));
+  const apart = (steps: number[]) => steps.every((s, i) => s > 0 && (i === 0 || s > steps[i - 1]));
+  const steps =
+    [1, 2, 3].map((f) => exact.map((s) => Number(s.toPrecision(f)))).find(apart) ??
+    exact.filter((s, i) => s > 0 && (i === 0 || s > exact[i - 1]));
+  if (!steps.length) return undefined;
+  const round = (v: number) => Number(v.toPrecision(12));
+  return {
+    breaks: [...steps.slice().reverse().map((s) => round(pivot - s)), ...steps.map((s) => round(pivot + s))],
+    below: steps.length,
+    above: steps.length,
+    neutral: true,
+  };
+}
+
+/**
+ * Resolve heatmap gradient, explicit domain bounds, and Flint 1.2 stepped
+ * color classes (`encoding.bins` or automatic skewed diverging classes).
+ */
+export function resolveHeatmapColorScale(
+  cs: ChannelSemantics | undefined,
+  encoding?: Record<string, any>,
+  values?: readonly number[],
+): HeatmapScaleResolution {
+  const inlineStops = explicitSchemeStops(encoding);
+  const explicitName = explicitSchemeName(encoding);
+  const scheme = explicitName ?? cs?.colorScheme?.scheme;
+  let stops = inlineStops ?? gradientForScheme(scheme, Boolean(explicitName));
+  if (encoding?.reverse === true) {
+    stops = [...stops].reverse();
+  }
+  const key = normalizeSchemeKey(scheme);
+  const isDiverging = DIVERGING.has(key) || cs?.colorScheme?.type === "diverging" || typeof encoding?.mid === "number";
+
+  const explicitDomain =
+    Array.isArray(encoding?.domain) &&
+    encoding.domain.length === 2 &&
+    encoding.domain.every((v: unknown) => typeof v === "number" && Number.isFinite(v))
+      ? ([encoding.domain[0], encoding.domain[1]] as [number, number])
+      : undefined;
+
+  let min = explicitDomain ? explicitDomain[0] : Infinity;
+  let max = explicitDomain ? explicitDomain[1] : -Infinity;
+  if (!explicitDomain) {
+    for (const v of values ?? []) {
+      if (!Number.isFinite(v)) continue;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+  }
+
+  const explicitMid =
+    typeof encoding?.mid === "number" && Number.isFinite(encoding.mid)
+      ? encoding.mid
+      : typeof encoding?.scale?.domainMid === "number" && Number.isFinite(encoding.scale.domainMid)
+        ? encoding.scale.domainMid
+        : (cs?.colorScheme as { domainMid?: number } | undefined)?.domainMid;
+  const pivot =
+    typeof explicitMid === "number" && Number.isFinite(explicitMid)
+      ? explicitMid
+      : isDiverging && min < 0 && max > 0
+        ? 0
+        : undefined;
+
+  const requestedBins =
+    typeof encoding?.bins === "number" && Number.isInteger(encoding.bins) && (encoding.bins === 0 || encoding.bins >= 2)
+      ? encoding.bins
+      : undefined;
+
+  // Stepped classes: explicit `bins >= 2`, or auto-classing badly skewed diverging fields.
+  if (requestedBins !== 0 && min < max) {
+    if (requestedBins && requestedBins >= 2) {
+      const skewed = !explicitDomain && pivot !== undefined ? skewedDivergingClasses(values ?? [], pivot, requestedBins) : undefined;
+      if (skewed) {
+        const side = Math.max(1, skewed.below, skewed.above);
+        const gradient = [
+          ...Array.from({ length: skewed.below }, (_, i) => sampleRampAt(stops, 0.5 - (0.5 * (skewed.below - i)) / side)),
+          ...(skewed.neutral ? [sampleRampAt(stops, 0.5)] : []),
+          ...Array.from({ length: skewed.above }, (_, i) => sampleRampAt(stops, 0.5 + (0.5 * (i + 1)) / side)),
+        ];
+        return { gradient, breaks: skewed.breaks };
+      }
+      const edges = roundBinBreaks(min, max, requestedBins) ??
+        Array.from({ length: requestedBins - 1 }, (_, i) => Number((min + ((max - min) * (i + 1)) / requestedBins).toPrecision(12)));
+      return {
+        gradient: resampleRamp(stops, edges.length + 1),
+        breaks: edges,
+        ...(explicitDomain ? { min_value: explicitDomain[0], max_value: explicitDomain[1] } : {}),
+      };
+    }
+    if (requestedBins === undefined && isDiverging && pivot !== undefined && !explicitDomain) {
+      const skewed = skewedDivergingClasses(values ?? [], pivot);
+      if (skewed) {
+        const side = Math.max(1, skewed.below, skewed.above);
+        const gradient = [
+          ...Array.from({ length: skewed.below }, (_, i) => sampleRampAt(stops, 0.5 - (0.5 * (skewed.below - i)) / side)),
+          ...(skewed.neutral ? [sampleRampAt(stops, 0.5)] : []),
+          ...Array.from({ length: skewed.above }, (_, i) => sampleRampAt(stops, 0.5 + (0.5 * (i + 1)) / side)),
+        ];
+        return { gradient, breaks: skewed.breaks };
+      }
+    }
+  }
+
+  // Continuous scale: center lopsided diverging domain around `pivot`.
+  let gradient = stops;
+  if (isDiverging && pivot !== undefined && min < pivot && pivot < max) {
+    const side = Math.max(pivot - min, max - pivot);
+    if (Math.abs(pivot - min - (max - pivot)) > 1e-6 * side) {
+      const steps = Math.max(stops.length, 9);
+      gradient = Array.from({ length: steps }, (_, i) => {
+        const z = min + ((max - min) * i) / (steps - 1);
+        const t = 0.5 + (z - pivot) / (2 * side);
+        return sampleRampAt(stops, t);
+      });
+    }
+  }
+  return {
+    gradient,
+    ...(explicitDomain ? { min_value: explicitDomain[0], max_value: explicitDomain[1] } : {}),
+  };
 }
 
 /**
@@ -263,35 +486,5 @@ export function gradientForChannel(
   encoding?: Record<string, any>,
   values?: readonly number[],
 ): string[] {
-  const scheme = explicitSchemeName(encoding) ?? cs?.colorScheme?.scheme;
-  const stops = gradientForScheme(scheme);
-  const key = normalizeSchemeKey(scheme);
-  let min = Infinity;
-  let max = -Infinity;
-  for (const v of values ?? []) {
-    if (!Number.isFinite(v)) continue;
-    if (v < min) min = v;
-    if (v > max) max = v;
-  }
-  if (!DIVERGING.has(key) || !(min < max)) {
-    return stops;
-  }
-  const explicitMid =
-    typeof encoding?.scale?.domainMid === "number"
-      ? encoding.scale.domainMid
-      : (cs?.colorScheme as { domainMid?: number } | undefined)?.domainMid;
-  const pivot = typeof explicitMid === "number" && Number.isFinite(explicitMid)
-    ? explicitMid
-    : min < 0 && max > 0
-      ? 0
-      : undefined;
-  if (pivot === undefined || !(min < pivot && pivot < max)) return stops;
-  const side = Math.max(pivot - min, max - pivot);
-  if (Math.abs(pivot - min - (max - pivot)) <= 1e-6 * side) return stops;
-  const steps = Math.max(stops.length, 9);
-  return Array.from({ length: steps }, (_, i) => {
-    const z = min + ((max - min) * i) / (steps - 1);
-    const t = 0.5 + (z - pivot) / (2 * side);
-    return sampleRampAt(stops, t);
-  });
+  return resolveHeatmapColorScale(cs, encoding, values).gradient;
 }

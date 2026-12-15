@@ -52,9 +52,10 @@ export const ntLineChartDef: ChartTemplateDef = {
 
     const xField = cs.x!.field;
     emit.data.series = splitSeries(table, cs, (row) => ({
+      ...(ctx.wantsMarks ? { mark: ctx.mark(row) } : {}),
       x: temporal ? toMs(row[xField]) : Number(row[xField]),
       y: Number(row[cs.y!.field]),
-    }));
+    }), ctx.encodings);
 
     // ntcharts' timeserieslinechart/linechart assume chronological push
     // order (pure append, segments drawn by insertion index), but our

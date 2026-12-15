@@ -40,7 +40,7 @@ export const ntScatterPlotDef: ChartTemplateDef = {
       };
       if (sizeField != null) p.size = Number(row[sizeField]);
       return p;
-    });
+    }, ctx.encodings);
     if (emit.data.series.length > 1) emit.options = { ...emit.options, show_legend: true };
   },
   encodingActions: [makeSortAction()],

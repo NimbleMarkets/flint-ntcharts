@@ -23,6 +23,12 @@ import { ntRangeAreaChartDef } from "./range-area.js";
 import { ntStreamgraphDef } from "./streamgraph.js";
 import { ntRangedDotPlotDef } from "./ranged-dot.js";
 import { ntRegressionDef } from "./regression.js";
+import { ntBumpChartDef } from "./bump.js";
+import { ntWaterfallChartDef } from "./waterfall.js";
+import { ntGanttChartDef } from "./gantt.js";
+import { ntBoxplotDef } from "./boxplot.js";
+import { ntBulletChartDef } from "./bullet.js";
+import { ntBarTableDef } from "./bar-table.js";
 
 const defs: ChartTemplateDef[] = [];
 
@@ -60,3 +66,9 @@ ntRegister(ntRangeAreaChartDef);
 ntRegister(ntStreamgraphDef);
 ntRegister(ntRangedDotPlotDef);
 ntRegister(ntRegressionDef);
+ntRegister(ntBumpChartDef);
+ntRegister(ntWaterfallChartDef);
+ntRegister(ntGanttChartDef);
+ntRegister(ntBoxplotDef);
+ntRegister(ntBulletChartDef);
+ntRegister(ntBarTableDef);

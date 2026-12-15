@@ -27,11 +27,11 @@ const heatmapRasterDoc = `{
     "encodings": {"x":{"field":"when"},"y":{"field":"day"},"color":{"field":"v"}}}
 }`
 
-// the text renderer cannot draw a waterfall and raster draws it blank
-const waterfallRasterDoc = `{
+// the text renderer cannot draw a treemap and raster draws it blank
+const treemapRasterDoc = `{
   "renderer": "raster",
-  "data": {"values": [{"s":"Rev","a":100},{"s":"Cost","a":-40},{"s":"Tax","a":-10},{"s":"Net","a":50}]},
-  "chart_spec": {"chartType":"Waterfall Chart","encodings": {"x":{"field":"s"},"y":{"field":"a"}}}
+  "data": {"values": [{"s":"Rev","a":100},{"s":"Cost","a":40},{"s":"Tax","a":10}]},
+  "chart_spec": {"chartType":"Treemap","encodings": {"color":{"field":"s"},"size":{"field":"a"}}}
 }`
 
 const barRasterDoc = `{
@@ -104,9 +104,9 @@ func TestRenderFrameBlankRasterFallsBackToText(t *testing.T) {
 
 func TestRenderFrameNoTextFallbackIsAnError(t *testing.T) {
 	r := newTestRunner(t)
-	_, err := RenderFrame(r, []byte(waterfallRasterDoc), 40, 12, FrameOptions{CellW: 8, CellH: 16})
+	_, err := RenderFrame(r, []byte(treemapRasterDoc), 40, 12, FrameOptions{CellW: 8, CellH: 16})
 	if err == nil {
-		t.Fatal("want an error: raster drew nothing and text cannot draw a waterfall")
+		t.Fatal("want an error: raster drew nothing and text cannot draw a treemap")
 	}
 	for _, want := range []string{"raster", "blank", "text renderer"} {
 		if !strings.Contains(err.Error(), want) {

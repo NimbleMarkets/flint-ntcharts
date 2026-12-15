@@ -1,5 +1,5 @@
 import type { ChartTemplateDef } from "flint-chart/core";
-import { gradientForChannel } from "../colormap.js";
+import { resolveHeatmapColorScale } from "../colormap.js";
 import { calendarGrid, WEEKDAYS } from "../calendar.js";
 import { toMs } from "../temporal.js";
 import type { NtInstantiateContext } from "../assemble.js";
@@ -32,12 +32,18 @@ export const ntCalendarHeatmapDef: ChartTemplateDef = {
     }
 
     const grid = calendarGrid(points);
+    const zs = grid.cells.map((c) => c.z);
+    const scale = resolveHeatmapColorScale(cs.color, ctx.encodings?.color, zs);
     emit.type = "heatmap";
-    emit.heat = { cells: grid.cells };
+    emit.heat = {
+      cells: grid.cells,
+      ...(scale.min_value !== undefined ? { min_value: scale.min_value } : {}),
+      ...(scale.max_value !== undefined ? { max_value: scale.max_value } : {}),
+      ...(scale.breaks?.length ? { breaks: scale.breaks } : {}),
+    };
     emit.data.series = [];
     emit.x_axis = { ...emit.x_axis, type: "category", labels: grid.labels, title: dateField };
     emit.y_axis = { ...emit.y_axis, labels: WEEKDAYS };
-    const zs = grid.cells.map((c) => c.z);
-    emit.theme = { ...emit.theme, gradient: gradientForChannel(cs.color, ctx.encodings?.color, zs) };
+    emit.theme = { ...emit.theme, gradient: scale.gradient };
   },
 };

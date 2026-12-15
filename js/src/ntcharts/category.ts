@@ -89,9 +89,9 @@ export function categorySeries(ctx: NtInstantiateContext): NtSeries[] {
   const facets = [ctx.channelSemantics.column, ctx.channelSemantics.row].filter(Boolean);
   const semantics = { ...ctx.channelSemantics, group: ctx.channelSemantics.group ?? ctx.channelSemantics.detail };
   const point = (row: Record<string, unknown>) => ({ ...categoryPoint(ctx, row),
-    ...(ctx.chartType === "Scatter Plot" ? { mark: ctx.mark(row) } : {}),
+    ...(ctx.chartType === "Scatter Plot" || ctx.wantsMarks ? { mark: ctx.mark(row) } : {}),
     ...(ctx.channelSemantics.size ? { size: Number(row[ctx.channelSemantics.size.field]) } : {}) });
-  if (!facets.length) return splitSeries(ctx.table, semantics, point);
+  if (!facets.length) return splitSeries(ctx.table, semantics, point, ctx.encodings);
   const buckets = new Map<string, Record<string, unknown>[]>();
   for (const row of ctx.table) {
     const key = JSON.stringify(facets.map(cs => row[cs.field]));
@@ -99,7 +99,7 @@ export function categorySeries(ctx: NtInstantiateContext): NtSeries[] {
   }
   ctx.warn({severity: "info", code: "facets-flattened",
     message: "terminal categorical chart draws facets as separate series on one plot"});
-  const flat = [...buckets].flatMap(([key, rows]) => splitSeries(rows, semantics, point)
+  const flat = [...buckets].flatMap(([key, rows]) => splitSeries(rows, semantics, point, ctx.encodings)
     // A facet's series is named by the facet, and by its colour where it has one.
     .map(s => {
       const facet = JSON.parse(key).map(String).join(" / ");

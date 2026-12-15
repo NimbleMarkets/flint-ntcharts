@@ -28,12 +28,23 @@ type Size struct {
 	Height int `json:"height"`
 }
 
+// FrameMeta carries optional editorial chrome and initial mark emphasis
+// emitted alongside `spec` by Flint 1.2 themes and declarative updates.
+type FrameMeta struct {
+	Label        string   `json:"label,omitempty"`
+	Source       string   `json:"source,omitempty"`
+	TopRule      bool     `json:"top_rule,omitempty"`
+	BottomRule   bool     `json:"bottom_rule,omitempty"`
+	HighlightIDs []string `json:"highlight_ids,omitempty"`
+}
+
 // wireEnvelope is the on-the-wire shape of a compiler envelope.
 type wireEnvelope struct {
 	Spec     *spec.Spec      `json:"spec"`
 	ECharts  json.RawMessage `json:"echarts"` // set instead of Spec by the raster renderer
 	Warnings []Warning       `json:"warnings"`
 	Size     Size            `json:"size"`
+	Frame    *FrameMeta      `json:"frame,omitempty"`
 	// Error is set instead of Spec/Warnings/Size when the wasm/Node compiler
 	// hits a compile-time failure (e.g. an unsupported chart type): it still
 	// writes valid JSON to stdout and exits 0, so this is discriminated by
@@ -88,6 +99,7 @@ type Result struct {
 	ECharts  json.RawMessage
 	Warnings []Warning // never nil
 	Size     Size
+	Frame    *FrameMeta
 }
 
 // ParseResult decodes a compiler envelope of either kind. A
@@ -104,7 +116,7 @@ func ParseResult(raw []byte) (Result, error) {
 	if env.Warnings == nil {
 		env.Warnings = []Warning{}
 	}
-	res := Result{Warnings: env.Warnings, Size: env.Size}
+	res := Result{Warnings: env.Warnings, Size: env.Size, Frame: env.Frame}
 	switch {
 	case env.hasECharts():
 		res.ECharts = env.ECharts

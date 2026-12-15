@@ -48,7 +48,11 @@ export const ntComboChartDef: ChartTemplateDef = {
       }
       if (invalid) ctx.warn({ severity: "warning", code: "invalid-combo-value",
         message: `omitted ${invalid} nonnumeric value(s) from ${field}` });
-      return labels.filter(label => sums.has(label)).map(label => ({ x: label, y: sums.get(label)! }));
+      return labels.filter(label => sums.has(label)).map(label => ({
+        x: label,
+        y: sums.get(label)!,
+        ...(ctx.wantsMarks ? { mark: { id: `combo/${field}/${label}`, fields: { [x]: label, [field]: sums.get(label)! } } } : {}),
+      }));
     };
     emit.type = "bar";
     emit.x_axis = { type: "category", title: x, labels };

@@ -24,6 +24,11 @@ export const ntSlopeChartDef: ChartTemplateDef = {
       ctx.channelSemantics.y.zero = { ...ctx.channelSemantics.y.zero, zero: false, domainPadFraction: .05 };
     }
     ntLineChartDef.instantiate(spec, rawCtx);
+    if (labels.length > 2) {
+      for (const s of ctx.emit.data.series) {
+        if (!s.symbol) s.symbol = "•";
+      }
+    }
     if (ctx.encodings.detail && !ctx.encodings.color && ctx.emit.options) ctx.emit.options.show_legend = false;
     if (ctx.chartProperties?.showText !== false) ctx.warn({severity: "info", code: "slope-labels-unsupported",
       message: "terminal Slope Chart shows period ticks and series colors; endpoint value labels are not drawn"});

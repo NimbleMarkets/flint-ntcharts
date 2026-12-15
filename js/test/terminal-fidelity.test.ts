@@ -101,9 +101,13 @@ describe("numeric X axes", () => {
   const rows = (a: number, b: number) => [{ x: a, y: 1 }, { x: b, y: 2 }];
   const enc = { x: { field: "x" }, y: { field: "y" } };
   const st = { x: "Quantity", y: "Quantity" };
-  it("say when a line chart's X axis has to reach 0 far from the data", () => {
-    expect(codes(assembleNtcharts(chart("Line Chart", rows(1000, 1100), enc, st)))).toContain("x-axis-from-zero");
-    expect(codes(assembleNtcharts(chart("Line Chart", rows(-5, 10), enc, st)))).not.toContain("x-axis-from-zero");
+  it("fit a line chart's numeric X axis to the data when 0 sits far away, unless includeZero_x asks for 0", () => {
+    const fitted = assembleNtcharts(chart("Line Chart", rows(1000, 1100), enc, st));
+    expect(fitted.x_axis?.min).toBeGreaterThan(900);
+    expect(fitted.x_axis?.max).toBeLessThan(1200);
+    const anchored = assembleNtcharts(chart("Line Chart", rows(1000, 1100), enc, st, { chartProperties: { includeZero_x: true } }));
+    expect(anchored.x_axis?.min).toBe(0);
+    expect(assembleNtcharts(chart("Line Chart", rows(-5, 10), enc, st)).x_axis?.min).toBeUndefined();
   });
 
   it("say nothing for scatter plots, whose X axis fits the points", () => {

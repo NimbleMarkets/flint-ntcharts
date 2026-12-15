@@ -17,11 +17,14 @@ import (
 // and Image is set.
 type Frame struct {
 	// Interactive is optional retained state for a text chart.
-	Interactive *spec.InteractiveModel
-	Text        string
-	Image       image.Image
-	Warnings    []envelope.Warning
-	top, bottom []string
+	Interactive       *spec.InteractiveModel
+	Text              string
+	Image             image.Image
+	Warnings          []envelope.Warning
+	InitialHighlights []string
+	top, bottom       []string
+	right             []string
+	plotW             int
 }
 
 // Pane shows the chart area of a viewer. It holds the latest [Frame] and draws
@@ -41,6 +44,8 @@ type Frame struct {
 type Pane struct {
 	interactive           *spec.InteractiveModel
 	frameTop, frameBottom []string
+	frameRight            []string
+	plotW                 int
 	pic                   *ntpicture.Picture
 	text                  string
 	hasImage              bool
@@ -170,6 +175,7 @@ func (p *Pane) Apply(f Frame) tea.Cmd {
 	}
 	p.interactive = f.Interactive
 	p.frameTop, p.frameBottom = f.top, f.bottom
+	p.frameRight, p.plotW = f.right, f.plotW
 	if f.Image != nil {
 		p.hasImage = true
 		return pic.SetImage(f.Image)
@@ -242,7 +248,7 @@ func (p *Pane) Update(msg tea.Msg) tea.Cmd {
 		case tea.WindowSizeMsg:
 		case tea.MouseClickMsg:
 			m.Y -= len(p.frameTop)
-			if m.Y >= 0 {
+			if m.Y >= 0 && (p.plotW <= 0 || m.X < p.plotW) {
 				cmds = append(cmds, p.interactive.Update(m))
 			}
 		default:
@@ -259,12 +265,16 @@ func (p *Pane) View() string {
 		return strings.TrimRight(p.ensurePic().View(), "\n")
 	}
 	if p.interactive != nil {
+		plotText := p.interactive.View()
+		if len(p.frameRight) > 0 {
+			plotText = joinPlotRight(plotText, p.frameRight, p.plotW)
+		}
 		if len(p.frameTop) == 0 && len(p.frameBottom) == 0 {
-			return p.interactive.View()
+			return plotText
 		}
 		rows := make([]string, 0, len(p.frameTop)+1+len(p.frameBottom))
 		rows = append(rows, p.frameTop...)
-		rows = append(rows, p.interactive.View())
+		rows = append(rows, plotText)
 		rows = append(rows, p.frameBottom...)
 		return strings.Join(rows, "\n")
 	}

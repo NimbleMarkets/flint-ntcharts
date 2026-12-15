@@ -17,6 +17,11 @@ export interface NtXAxis {
   tick_labels?: string[];
   format?: NtFormat;
   scale?: "linear" | "log";
+  min?: number;
+  max?: number;
+  reverse?: boolean;
+  show?: boolean;
+  show_labels?: boolean;
 }
 
 export interface NtYAxis {
@@ -26,6 +31,9 @@ export interface NtYAxis {
   labels?: string[]; // added for heatmap row labels (Task 5)
   format?: NtFormat;
   scale?: "linear" | "log";
+  reverse?: boolean;
+  show?: boolean;
+  show_labels?: boolean;
 }
 
 export interface NtMark { id: string; fields: Record<string, unknown>; }
@@ -33,7 +41,13 @@ export interface NtMark { id: string; fields: Record<string, unknown>; }
 export interface NtDataPoint {
   mark?: NtMark;
   x?: unknown; // string | number | RFC3339 string | ms-since-epoch
+  y0?: number;
   y: number;
+  low?: number;
+  mid?: number;
+  high?: number;
+  start_symbol?: string;
+  end_symbol?: string;
   size?: number;
 }
 
@@ -63,6 +77,15 @@ export interface NtHeatData {
   matrix?: number[][];
   min_value?: number;
   max_value?: number;
+  breaks?: number[];
+}
+
+export interface NtReference {
+  axis?: "x" | "y";
+  value: number;
+  category?: string;
+  label?: string;
+  color?: string;
 }
 
 export interface NtOptions {
@@ -77,7 +100,7 @@ export interface NtOptions {
   /** Label linear value axes with round values and widen Y to whole ticks. */
   nice_ticks?: boolean;
   /** Where a framing host should put the legend. */
-  legend_position?: "top" | "bottom" | "none";
+  legend_position?: "top" | "bottom" | "none" | "series-end";
   candle_style?: "line" | "block";
 }
 
@@ -101,9 +124,18 @@ export interface NtSpec {
   y2_axis?: NtYAxis; // optional independent right-hand Y axis
   data: NtData;
   heat?: NtHeatData;
+  references?: NtReference[];
   options?: NtOptions;
   theme?: NtTheme;
 }
 
+export interface NtFrameMeta {
+  label?: string;
+  source?: string;
+  top_rule?: boolean;
+  bottom_rule?: boolean;
+  highlight_ids?: string[];
+}
+
 import type { ChartWarning } from "flint-chart/core";
-export type NtSpecOut = NtSpec & { _warnings?: ChartWarning[]; _width?: number; _height?: number };
+export type NtSpecOut = NtSpec & { _warnings?: ChartWarning[]; _width?: number; _height?: number; _frame?: NtFrameMeta };

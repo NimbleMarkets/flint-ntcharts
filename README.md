@@ -606,6 +606,14 @@ npm run corpus:dump -- /tmp/after.json
 diff <(jq -S . /tmp/before.json) <(jq -S . /tmp/after.json)
 ```
 
+To inspect the rendered charts visually as a contact sheet (all 30 `flint-edit` examples plus 48 curated corpus cases — or `-all` for the full corpus — drawn cell-by-cell at `72×18` and `44×15` alongside `640×360` raster PNGs and interactive mark selection):
+
+```sh
+task gallery-serve                                          # build into gallery/dist/ and serve on :8001
+go run ./internal/gallery -out /tmp/gallery-before          # snapshot before a bump (after `make wasm`)
+go run ./internal/gallery -compare /tmp/gallery-before      # side-by-side visual diff in gallery/dist/
+```
+
 ### Cross-validating against the real Go renderer
 
 `speccheck/speccheck_test.go` proves the *other* end of the pipeline: every golden JSON file

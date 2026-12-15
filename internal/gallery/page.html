@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>flint-ntcharts · Contact Sheet</title>
+<style>
+  :root {
+    --bg: #f4f4f2;
+    --card: #ffffff;
+    --border: #dcdcd8;
+    --term-bg: #1e1e1e;
+    --term-fg: #d4d4d4;
+    --accent: #0b62c4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    color: #222;
+  }
+  header {
+    background: #18181b;
+    color: #eee;
+    padding: 22px 32px;
+  }
+  header a { color: #7cc4ff; text-decoration: none; }
+  header a:hover { text-decoration: underline; }
+  header h1 { margin: 0 0 6px; font-size: 22px; font-weight: 650; }
+  header .sub { font-size: 13.5px; color: #c8c8ce; line-height: 1.45; }
+  header .stats {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .pill {
+    background: #27272d;
+    border: 1px solid #3a3a42;
+    border-radius: 999px;
+    padding: 3px 10px;
+    color: #e4e4e7;
+  }
+  nav {
+    padding: 10px 32px;
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .nav-links a {
+    margin-right: 15px;
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  .nav-links a:hover { text-decoration: underline; }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 12.5px;
+    color: #333;
+    align-items: center;
+  }
+  .controls label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    user-select: none;
+  }
+  section { padding: 10px 32px 26px; }
+  section > h2 { margin: 18px 0 4px; font-size: 19px; }
+  section > p { margin: 0 0 14px; color: #555; font-size: 13.5px; }
+  .grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 11px 13px;
+    width: fit-content;
+    max-width: 100%;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+  }
+  body.only-changed .card:not(.is-changed) { display: none; }
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .card h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .badges { display: flex; gap: 6px; align-items: center; }
+  .badge {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #eef6ff;
+    color: #0b5cab;
+    border: 1px solid #cce2ff;
+    white-space: nowrap;
+  }
+  .badge.diff {
+    background: #fff4e5;
+    color: #9a5700;
+    border-color: #ffd599;
+  }
+  ul.warn {
+    margin: 3px 0 5px;
+    padding-left: 16px;
+    font-size: 11.5px;
+    color: #8a5a00;
+    max-width: 980px;
+  }
+  .sel-line {
+    display: none;
+    margin: 3px 0 5px;
+    padding: 3px 7px;
+    background: #f0f7ff;
+    border-left: 3px solid #0b62c4;
+    font-family: Menlo, Monaco, "SF Mono", monospace;
+    font-size: 11px;
+    color: #183b66;
+    max-width: 980px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  body.show-sel .sel-line.has-sel { display: block; }
+  .pair {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-start;
+    margin-top: 6px;
+  }
+  .lab {
+    font-size: 11px;
+    color: #666;
+    margin-bottom: 3px;
+    font-weight: 500;
+  }
+  canvas.term-canvas {
+    display: block;
+    background: var(--term-bg);
+    border-radius: 3px;
+  }
+  pre.term-err {
+    background: var(--term-bg);
+    color: #f48771;
+    font: 11px/1.35 Menlo, Monaco, "SF Mono", monospace;
+    margin: 0;
+    padding: 10px;
+    white-space: pre-wrap;
+    width: 588px;
+    border-radius: 3px;
+  }
+  div.note {
+    width: 340px;
+    font-size: 12px;
+    color: #666;
+    border: 1px dashed #ccc;
+    padding: 10px;
+    border-radius: 3px;
+  }
+  .col-compact { display: none; }
+  body.show-compact .col-compact { display: block; }
+  body.hide-raster .col-raster { display: none; }
+  body.hide-baseline .col-baseline { display: none; }
+  img.raster-img {
+    width: 380px;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    display: block;
+    background: #fff;
+  }
+  .noimg {
+    width: 380px;
+    min-height: 64px;
+    color: #888;
+    font-size: 11.5px;
+    border: 1px dashed #ccc;
+    border-radius: 3px;
+    padding: 8px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>flint-ntcharts · Contact Sheet</h1>
+  <div class="sub">
+    Every chart below is compiled by the embedded <code>flint.wasm</code> compiler and rendered by
+    <code>ntcharts</code> (72×18 &amp; 44×15 cells, drawn cell-by-cell like Kitty/Ghostty so blocks, box-drawing and Braille are seamless)
+    alongside <code>raster</code> (<code>go-analyze/charts</code>, 640×360).
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+<nav>
+  <div class="nav-links" id="nav-links"></div>
+  <div class="controls" id="controls">
+    <label><input type="checkbox" id="tog-sel"> Highlight selected mark (<code>spec.BuildInteractive</code>)</label>
+    <label><input type="checkbox" id="tog-compact"> Show compact 44×15</label>
+    <label><input type="checkbox" id="tog-raster" checked> Show raster (640×360)</label>
+  </div>
+</nav>
+<main id="root"></main>
+
+<script>
+const DATA = __GALLERY_JSON__;
+
+// --- ANSI Palette (VS Code Dark / Ghostty) ---
+const ANSI16 = [
+  "#1e1e1e", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc", "#11a8cd", "#e5e5e5",
+  "#666666", "#f14c4c", "#23d18b", "#f5f543", "#3b8eea", "#d670d6", "#29b8db", "#ffffff"
+];
+
+function ansi256(n) {
+  if (n < 16) return ANSI16[n];
+  if (n >= 232) {
+    const v = 8 + (n - 232) * 10;
+    return `rgb(${v},${v},${v})`;
+  }
+  const idx = n - 16;
+  const levels = [0, 95, 135, 175, 215, 255];
+  const r = levels[Math.floor(idx / 36) % 6];
+  const g = levels[Math.floor(idx / 6) % 6];
+  const b = levels[idx % 6];
+  return `rgb(${r},${g},${b})`;
+}
+
+function charWidth(cp) {
+  if (cp === 0) return 0;
+  if (cp < 32 || (cp >= 0x7f && cp < 0xa0)) return 0;
+  if ((cp >= 0x0300 && cp <= 0x036f) || (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0x200b && cp <= 0x200d)) return 0;
+  if (cp >= 0x2500 && cp <= 0x28ff) return 1;
+  if (
+    (cp >= 0x1100 && cp <= 0x115f) ||
+    (cp >= 0x2e80 && cp <= 0x303e) ||
+    (cp >= 0x3040 && cp <= 0xa4cf) ||
+    (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe10 && cp <= 0xfe6f) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    (cp >= 0x1f300 && cp <= 0x1faff)
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
+function parseAnsiGrid(text, minCols, minRows) {
+  const DEFAULT_FG = "#d4d4d4";
+  const DEFAULT_BG = "#1e1e1e";
+  let fg = DEFAULT_FG, bg = DEFAULT_BG;
+  let bold = false, dim = false, italic = false, underline = false, reverse = false;
+
+  const lines = text.split("\n");
+  const rows = [];
+  let maxCols = minCols;
+
+  for (const line of lines) {
+    const row = [];
+    let i = 0;
+    while (i < line.length) {
+      if (line.charCodeAt(i) === 0x1b && line[i + 1] === "[") {
+        let j = i + 2;
+        while (j < line.length && !(line.charCodeAt(j) >= 0x40 && line.charCodeAt(j) <= 0x7e)) j++;
+        const cmd = line[j];
+        const rawParams = line.slice(i + 2, j);
+        if (cmd === "m") {
+          const parts = rawParams === "" ? [0] : rawParams.split(/[;:]/).map(s => (s === "" ? 0 : Number(s)));
+          for (let k = 0; k < parts.length; k++) {
+            const p = parts[k];
+            if (p === 0) {
+              fg = DEFAULT_FG; bg = DEFAULT_BG;
+              bold = dim = italic = underline = reverse = false;
+            } else if (p === 1) bold = true;
+            else if (p === 2) dim = true;
+            else if (p === 3) italic = true;
+            else if (p === 4) underline = true;
+            else if (p === 7) reverse = true;
+            else if (p === 22) { bold = false; dim = false; }
+            else if (p === 23) italic = false;
+            else if (p === 24) underline = false;
+            else if (p === 27) reverse = false;
+            else if (p >= 30 && p <= 37) fg = ANSI16[p - 30 + (bold ? 8 : 0)];
+            else if (p === 39) fg = DEFAULT_FG;
+            else if (p >= 40 && p <= 47) bg = ANSI16[p - 40];
+            else if (p === 49) bg = DEFAULT_BG;
+            else if (p >= 90 && p <= 97) fg = ANSI16[p - 90 + 8];
+            else if (p >= 100 && p <= 107) bg = ANSI16[p - 100 + 8];
+            else if (p === 38 || p === 48) {
+              const isFg = p === 38;
+              const mode = parts[k + 1];
+              if (mode === 5 && k + 2 < parts.length) {
+                const col = ansi256(parts[k + 2]);
+                if (isFg) fg = col; else bg = col;
+                k += 2;
+              } else if (mode === 2 && k + 4 < parts.length) {
+                let offset = 2;
+                if (rawParams.includes(":") && k + 5 < parts.length && rawParams.includes("2::")) {
+                  offset = 3;
+                }
+                const col = `rgb(${parts[k + offset]},${parts[k + offset + 1]},${parts[k + offset + 2]})`;
+                if (isFg) fg = col; else bg = col;
+                k += offset + 2;
+              }
+            }
+          }
+        }
+        i = j + 1;
+        continue;
+      }
+      const cp = line.codePointAt(i);
+      const ch = String.fromCodePoint(cp);
+      i += ch.length;
+      const w = charWidth(cp);
+      if (w === 0) {
+        if (row.length > 0 && row[row.length - 1]) row[row.length - 1].ch += ch;
+        continue;
+      }
+      const cellFg = reverse ? bg : fg;
+      const cellBg = reverse ? fg : bg;
+      row.push({ ch, cp, w, fg: cellFg, bg: cellBg, bold, dim, italic, underline });
+      if (w === 2) row.push(null);
+    }
+    if (row.length > maxCols) maxCols = row.length;
+    rows.push(row);
+  }
+  return { rows, cols: maxCols, rowCount: Math.max(rows.length, minRows) };
+}
+
+const BOX_MAP = {
+  0x2500:[1,1,0,0], 0x2501:[2,2,0,0], 0x2502:[0,0,1,1], 0x2503:[0,0,2,2],
+  0x2504:[4,4,0,0], 0x2505:[4,4,0,0], 0x2506:[0,0,4,4], 0x2507:[0,0,4,4],
+  0x2508:[4,4,0,0], 0x2509:[4,4,0,0], 0x250a:[0,0,4,4], 0x250b:[0,0,4,4],
+  0x250c:[0,1,0,1], 0x250d:[0,2,0,1], 0x250e:[0,1,0,2], 0x250f:[0,2,0,2],
+  0x2510:[1,0,0,1], 0x2511:[2,0,0,1], 0x2512:[1,0,0,2], 0x2513:[2,0,0,2],
+  0x2514:[0,1,1,0], 0x2515:[0,2,1,0], 0x2516:[0,1,2,0], 0x2517:[0,2,2,0],
+  0x2518:[1,0,1,0], 0x2519:[2,0,1,0], 0x251a:[1,0,2,0], 0x251b:[2,0,2,0],
+  0x251c:[0,1,1,1], 0x251d:[0,2,1,1], 0x251e:[0,1,2,1], 0x251f:[0,1,1,2],
+  0x2520:[0,1,2,2], 0x2521:[0,2,2,1], 0x2522:[0,2,1,2], 0x2523:[0,2,2,2],
+  0x2524:[1,0,1,1], 0x2525:[2,0,1,1], 0x2526:[1,0,2,1], 0x2527:[1,0,1,2],
+  0x2528:[1,0,2,2], 0x2529:[2,0,2,1], 0x252a:[2,0,1,2], 0x252b:[2,0,2,2],
+  0x252c:[1,1,0,1], 0x252d:[2,1,0,1], 0x252e:[1,2,0,1], 0x252f:[2,2,0,1],
+  0x2530:[1,1,0,2], 0x2531:[2,1,0,2], 0x2532:[1,2,0,2], 0x2533:[2,2,0,2],
+  0x2534:[1,1,1,0], 0x2535:[2,1,1,0], 0x2536:[1,2,1,0], 0x2537:[2,2,1,0],
+  0x2538:[1,1,2,0], 0x2539:[2,1,2,0], 0x253a:[1,2,2,0], 0x253b:[2,2,2,0],
+  0x253c:[1,1,1,1], 0x253d:[2,1,1,1], 0x253e:[1,2,1,1], 0x253f:[2,2,1,1],
+  0x2540:[1,1,2,1], 0x2541:[1,1,1,2], 0x2542:[1,1,2,2], 0x2543:[2,1,2,1],
+  0x2544:[1,2,2,1], 0x2545:[2,1,1,2], 0x2546:[1,2,1,2], 0x2547:[2,2,2,1],
+  0x2548:[2,2,1,2], 0x2549:[2,1,2,2], 0x254a:[1,2,2,2], 0x254b:[2,2,2,2],
+  0x254c:[4,4,0,0], 0x254d:[4,4,0,0], 0x254e:[0,0,4,4], 0x254f:[0,0,4,4],
+  0x2550:[3,3,0,0], 0x2551:[0,0,3,3],
+  0x2552:[0,3,0,1], 0x2553:[0,1,0,3], 0x2554:[0,3,0,3],
+  0x2555:[3,0,0,1], 0x2556:[1,0,0,3], 0x2557:[3,0,0,3],
+  0x2558:[0,3,1,0], 0x2559:[0,1,3,0], 0x255a:[0,3,3,0],
+  0x255b:[3,0,1,0], 0x255c:[1,0,3,0], 0x255d:[3,0,3,0],
+  0x255e:[0,3,1,1], 0x255f:[0,1,3,3], 0x2560:[0,3,3,3],
+  0x2561:[3,0,1,1], 0x2562:[1,0,3,3], 0x2563:[3,0,3,3],
+  0x2564:[3,3,0,1], 0x2565:[1,1,0,3], 0x2566:[3,3,0,3],
+  0x2567:[3,3,1,0], 0x2568:[1,1,3,0], 0x2569:[3,3,3,0],
+  0x256a:[3,3,1,1], 0x256b:[1,1,3,3], 0x256c:[3,3,3,3],
+  0x256d:[0,1,0,1], 0x256e:[1,0,0,1], 0x256f:[1,0,1,0], 0x2570:[0,1,1,0],
+  0x2574:[1,0,0,0], 0x2575:[0,0,1,0], 0x2576:[0,1,0,0], 0x2577:[0,0,0,1],
+  0x2578:[2,0,0,0], 0x2579:[0,0,2,0], 0x257a:[0,2,0,0], 0x257b:[0,0,0,2],
+  0x257c:[1,2,0,0], 0x257d:[0,0,1,2], 0x257e:[2,1,0,0], 0x257f:[0,0,2,1]
+};
+
+function drawBlockElement(ctx, cp, x, y, cw, ch) {
+  if (cp === 0x2580) { ctx.fillRect(x, y, cw, ch / 2); return true; }
+  if (cp >= 0x2581 && cp <= 0x2588) {
+    const n = cp - 0x2580;
+    const h = (ch * n) / 8;
+    ctx.fillRect(x, y + ch - h, cw, h);
+    return true;
+  }
+  if (cp >= 0x2589 && cp <= 0x258f) {
+    const n = 8 - (cp - 0x2588);
+    ctx.fillRect(x, y, (cw * n) / 8, ch);
+    return true;
+  }
+  if (cp === 0x2590) { ctx.fillRect(x + cw / 2, y, cw / 2, ch); return true; }
+  if (cp >= 0x2591 && cp <= 0x2593) {
+    const alphas = [0.25, 0.5, 0.75];
+    ctx.save();
+    ctx.globalAlpha *= alphas[cp - 0x2591];
+    ctx.fillRect(x, y, cw, ch);
+    ctx.restore();
+    return true;
+  }
+  if (cp === 0x2594) { ctx.fillRect(x, y, cw, ch / 8); return true; }
+  if (cp === 0x2595) { ctx.fillRect(x + (cw * 7) / 8, y, cw / 8, ch); return true; }
+  if (cp >= 0x2596 && cp <= 0x259f) {
+    const masks = [0b0100, 0b1000, 0b0001, 0b1101, 0b1001, 0b0111, 0b1011, 0b0010, 0b0110, 0b1110];
+    const m = masks[cp - 0x2596];
+    const hw = cw / 2, hh = ch / 2;
+    if (m & 1) ctx.fillRect(x, y, hw, hh);
+    if (m & 2) ctx.fillRect(x + hw, y, hw, hh);
+    if (m & 4) ctx.fillRect(x, y + hh, hw, hh);
+    if (m & 8) ctx.fillRect(x + hw, y + hh, hw, hh);
+    return true;
+  }
+  return false;
+}
+
+function drawBoxElement(ctx, cp, x, y, cw, ch, scale) {
+  if (cp === 0x2571 || cp === 0x2572 || cp === 0x2573) {
+    ctx.lineWidth = 1 * scale;
+    ctx.beginPath();
+    if (cp !== 0x2572) { ctx.moveTo(x + cw, y); ctx.lineTo(x, y + ch); }
+    if (cp !== 0x2571) { ctx.moveTo(x, y); ctx.lineTo(x + cw, y + ch); }
+    ctx.stroke();
+    return true;
+  }
+  const seg = BOX_MAP[cp];
+  if (!seg) return false;
+  const [l, r, u, d] = seg;
+  const mx = x + cw / 2;
+  const my = y + ch / 2;
+  const drawArm = (w, x1, y1, x2, y2) => {
+    if (!w) return;
+    ctx.save();
+    if (w === 4) ctx.setLineDash([2 * scale, 2 * scale]);
+    ctx.lineWidth = (w === 2 ? 2 : 1.15) * scale;
+    if (w === 3) {
+      const dx = y1 === y2 ? 0 : 1.3 * scale;
+      const dy = x1 === x2 ? 0 : 1.3 * scale;
+      ctx.lineWidth = 1 * scale;
+      ctx.beginPath();
+      ctx.moveTo(x1 - dx, y1 - dy); ctx.lineTo(x2 - dx, y2 - dy);
+      ctx.moveTo(x1 + dx, y1 + dy); ctx.lineTo(x2 + dx, y2 + dy);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+  drawArm(l, x, my, mx, my);
+  drawArm(r, mx, my, x + cw, my);
+  drawArm(u, mx, y, mx, my);
+  drawArm(d, mx, my, mx, y + ch);
+  return true;
+}
+
+function drawBraille(ctx, cp, x, y, cw, ch, scale) {
+  const mask = cp - 0x2800;
+  if (mask === 0) return true;
+  const bits = [
+    [0, 0, 0], [0, 1, 1], [0, 2, 2], [0, 3, 6],
+    [1, 0, 3], [1, 1, 4], [1, 2, 5], [1, 3, 7]
+  ];
+  const r = Math.max(1.15 * scale, cw * 0.14);
+  for (const [col, row, bit] of bits) {
+    if ((mask >> bit) & 1) {
+      const cx = x + (col + 0.5) * (cw / 2);
+      const cy = y + (row + 0.5) * (ch / 4);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return true;
+}
+
+function renderTermCanvas(canvas, text, minCols, minRows) {
+  const scale = 2; // 8x16 CSS -> 16x32 physical px (exact integer eighths and 2x4 Braille grid)
+  const cwCss = 8, chCss = 16, padCss = 6;
+  const cw = cwCss * scale, ch = chCss * scale, pad = padCss * scale;
+  const grid = parseAnsiGrid(text, minCols, minRows);
+
+  const widthCss = grid.cols * cwCss + padCss * 2;
+  const heightCss = grid.rowCount * chCss + padCss * 2;
+  canvas.width = widthCss * scale;
+  canvas.height = heightCss * scale;
+  canvas.style.width = widthCss + "px";
+  canvas.style.height = heightCss + "px";
+
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#1e1e1e";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (let r = 0; r < grid.rows.length; r++) {
+    const row = grid.rows[r];
+    for (let c = 0; c < row.length; c++) {
+      const cell = row[c];
+      if (!cell || cell.bg === "#1e1e1e") continue;
+      ctx.save();
+      if (cell.dim) ctx.globalAlpha = 0.38;
+      ctx.fillStyle = cell.bg;
+      ctx.fillRect(pad + c * cw, pad + r * ch, cell.w * cw, ch);
+      ctx.restore();
+    }
+  }
+
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  const baseFont = `${12.5 * scale}px Menlo, "SF Mono", Monaco, Consolas, monospace`;
+  const boldFont = `bold ${12.5 * scale}px Menlo, "SF Mono", Monaco, Consolas, monospace`;
+
+  for (let r = 0; r < grid.rows.length; r++) {
+    const row = grid.rows[r];
+    for (let c = 0; c < row.length; c++) {
+      const cell = row[c];
+      if (!cell || cell.ch === " ") continue;
+      const x = pad + c * cw;
+      const y = pad + r * ch;
+      ctx.save();
+      if (cell.dim) ctx.globalAlpha = 0.6;
+      ctx.fillStyle = cell.fg;
+      ctx.strokeStyle = cell.fg;
+
+      const cp = cell.cp;
+      let drawn = false;
+      if (cp >= 0x2580 && cp <= 0x259f) {
+        drawn = drawBlockElement(ctx, cp, x, y, cw, ch);
+      } else if (cp >= 0x2500 && cp <= 0x257f) {
+        drawn = drawBoxElement(ctx, cp, x, y, cw, ch, scale);
+      } else if (cp >= 0x2800 && cp <= 0x28ff) {
+        drawn = drawBraille(ctx, cp, x, y, cw, ch, scale);
+      } else if (cp === 0x25a0) {
+        const s = cw * 0.75;
+        ctx.fillRect(x + (cw - s) / 2, y + (ch - s) / 2, s, s);
+        drawn = true;
+      }
+
+      if (!drawn) {
+        ctx.font = cell.bold ? boldFont : baseFont;
+        ctx.fillText(cell.ch, x + (cell.w * cw) / 2, y + ch / 2 + 0.5 * scale);
+      }
+      if (cell.underline) {
+        ctx.fillRect(x, y + ch - 2 * scale, cell.w * cw, 1 * scale);
+      }
+      ctx.restore();
+    }
+  }
+}
+
+const statsEl = document.getElementById("stats");
+const s = DATA.stats;
+const pills = [
+  `${s.total} total charts`,
+  `${s.termOK} terminal rendered`,
+  `${s.interactive} interactive (selectable marks)`,
+  `${s.termDecline} declined faithfully`,
+  `${s.rasterOK} raster PNGs`
+];
+if (DATA.hasBaseline) {
+  pills.push(`${s.changed} changed vs ${DATA.baselineLabel || "baseline"}`);
+}
+statsEl.innerHTML = pills.map(t => `<span class="pill">${t}</span>`).join("");
+
+const controlsEl = document.getElementById("controls");
+if (DATA.hasBaseline) {
+  const lblOnly = document.createElement("label");
+  lblOnly.innerHTML = `<input type="checkbox" id="tog-only-changed"> Changed only (${s.changed})`;
+  controlsEl.prepend(lblOnly);
+  lblOnly.querySelector("input").addEventListener("change", (e) => {
+    document.body.classList.toggle("only-changed", e.target.checked);
+  });
+
+  const lblBase = document.createElement("label");
+  lblBase.innerHTML = `<input type="checkbox" id="tog-baseline" checked> Show baseline (${DATA.baselineLabel || "prev"})`;
+  controlsEl.appendChild(lblBase);
+  lblBase.querySelector("input").addEventListener("change", (e) => {
+    document.body.classList.toggle("hide-baseline", !e.target.checked);
+  });
+}
+
+const navEl = document.getElementById("nav-links");
+const rootEl = document.getElementById("root");
+const canvasJobs = [];
+
+function makeTermBox(label, text, note, err, cols, rows, kind, card, extraClass) {
+  const col = document.createElement("div");
+  if (extraClass) col.className = extraClass;
+  const lab = document.createElement("div");
+  lab.className = "lab";
+  lab.textContent = label;
+  col.appendChild(lab);
+
+  const wPx = (cols * 8 + 12) + "px";
+  const hPx = (rows * 16 + 12) + "px";
+
+  if (text) {
+    const cv = document.createElement("canvas");
+    cv.className = "term-canvas";
+    cv.style.width = wPx;
+    cv.style.height = hPx;
+    col.appendChild(cv);
+    canvasJobs.push({ canvas: cv, card, kind, text, cols, rows });
+  } else if (note) {
+    const d = document.createElement("div");
+    d.className = "note";
+    d.textContent = note;
+    col.appendChild(d);
+  } else {
+    const pre = document.createElement("pre");
+    pre.className = "term-err";
+    pre.style.width = wPx;
+    pre.textContent = err || "not available";
+    col.appendChild(pre);
+  }
+  return col;
+}
+
+function makeRasterBox(label, imgSrc, errText, title, extraClass) {
+  const col = document.createElement("div");
+  col.className = "col-raster" + (extraClass ? " " + extraClass : "");
+  const lab = document.createElement("div");
+  lab.className = "lab";
+  lab.textContent = label;
+  col.appendChild(lab);
+  if (imgSrc) {
+    const img = document.createElement("img");
+    img.className = "raster-img";
+    img.src = imgSrc;
+    img.loading = "lazy";
+    img.alt = title;
+    col.appendChild(img);
+  } else {
+    const d = document.createElement("div");
+    d.className = "noimg";
+    d.textContent = errText || "raster unavailable";
+    col.appendChild(d);
+  }
+  return col;
+}
+
+for (const sec of DATA.sections) {
+  const a = document.createElement("a");
+  a.href = "#" + sec.id;
+  a.textContent = sec.title;
+  navEl.appendChild(a);
+
+  const secEl = document.createElement("section");
+  secEl.id = sec.id;
+  secEl.innerHTML = `<h2>${sec.title}</h2><p>${sec.desc}</p>`;
+  const gridEl = document.createElement("div");
+  gridEl.className = "grid";
+
+  for (const card of sec.cards) {
+    const cardEl = document.createElement("div");
+    cardEl.className = "card" + (card.changed ? " is-changed" : "");
+    cardEl.id = card.id;
+
+    const headEl = document.createElement("div");
+    headEl.className = "card-head";
+    const h3 = document.createElement("h3");
+    h3.textContent = card.title;
+    headEl.appendChild(h3);
+
+    const badges = document.createElement("div");
+    badges.className = "badges";
+    if (DATA.hasBaseline && card.changed) {
+      const db = document.createElement("span");
+      db.className = "badge diff";
+      db.textContent = card.hasPrev ? "changed" : "new";
+      badges.appendChild(db);
+    }
+    if (card.markCount > 0) {
+      const b = document.createElement("span");
+      b.className = "badge";
+      b.textContent = `${card.markCount} marks`;
+      badges.appendChild(b);
+    }
+    if (badges.childNodes.length > 0) headEl.appendChild(badges);
+    cardEl.appendChild(headEl);
+
+    if (card.warnings && card.warnings.length > 0) {
+      const ul = document.createElement("ul");
+      ul.className = "warn";
+      for (const w of card.warnings) {
+        const li = document.createElement("li");
+        const b = document.createElement("b");
+        b.textContent = w.code;
+        li.appendChild(b);
+        li.appendChild(document.createTextNode(" " + w.message));
+        ul.appendChild(li);
+      }
+      cardEl.appendChild(ul);
+    }
+
+    if (card.selSummary) {
+      const selDiv = document.createElement("div");
+      selDiv.className = "sel-line has-sel";
+      selDiv.textContent = "Selected " + card.selSummary;
+      cardEl.appendChild(selDiv);
+    }
+
+    const pair = document.createElement("div");
+    pair.className = "pair";
+
+    pair.appendChild(makeTermBox("Terminal (72×18)", card.term72, card.termNote, card.termErr, 72, 18, "72", card, ""));
+    if (DATA.hasBaseline && card.hasPrev) {
+      pair.appendChild(makeTermBox(`Terminal · ${DATA.baselineLabel || "baseline"}`, card.prevTerm72, card.prevTermNote, card.prevTermErr, 72, 18, "prev72", card, "col-baseline"));
+    }
+    if (card.term44 || card.term44Err) {
+      pair.appendChild(makeTermBox("Compact (44×15)", card.term44, "", card.term44Err, 44, 15, "44", card, "col-compact"));
+    }
+    pair.appendChild(makeRasterBox("Raster (ctrl+r · 640×360)", card.rasterImg, card.rasterErr, card.title + " raster", ""));
+    if (DATA.hasBaseline && card.hasPrev) {
+      pair.appendChild(makeRasterBox(`Raster · ${DATA.baselineLabel || "baseline"}`, card.prevRasterImg, card.prevRasterErr, card.title + " baseline raster", "col-baseline"));
+    }
+
+    cardEl.appendChild(pair);
+    gridEl.appendChild(cardEl);
+  }
+  secEl.appendChild(gridEl);
+  rootEl.appendChild(secEl);
+}
+
+let showSel = false;
+function drawJob(job) {
+  if (job.kind === "72") {
+    const txt = (showSel && job.card.term72Sel) ? job.card.term72Sel : job.card.term72;
+    renderTermCanvas(job.canvas, txt, 72, 18);
+  } else {
+    renderTermCanvas(job.canvas, job.text, job.cols, job.rows);
+  }
+  job.drawn = true;
+}
+
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const job = e.target.__job;
+    if (job && !job.drawn) drawJob(job);
+  }
+}, { rootMargin: "400px" });
+
+for (const job of canvasJobs) {
+  job.canvas.__job = job;
+  io.observe(job.canvas);
+}
+
+document.getElementById("tog-sel").addEventListener("change", (e) => {
+  showSel = e.target.checked;
+  document.body.classList.toggle("show-sel", showSel);
+  for (const job of canvasJobs) {
+    if (job.kind === "72" && job.card.term72Sel) {
+      job.drawn = false;
+      const r = job.canvas.getBoundingClientRect();
+      if (r.bottom >= -400 && r.top <= window.innerHeight + 400) drawJob(job);
+    }
+  }
+});
+
+document.getElementById("tog-compact").addEventListener("change", (e) => {
+  document.body.classList.toggle("show-compact", e.target.checked);
+  if (e.target.checked) {
+    for (const job of canvasJobs) {
+      if (job.kind === "44" && !job.drawn) {
+        const r = job.canvas.getBoundingClientRect();
+        if (r.bottom >= -400 && r.top <= window.innerHeight + 400) drawJob(job);
+      }
+    }
+  }
+});
+
+document.getElementById("tog-raster").addEventListener("change", (e) => {
+  document.body.classList.toggle("hide-raster", !e.target.checked);
+});
+</script>
+</body>
+</html>

@@ -2217,3 +2217,18 @@ var examples = []example{
   }
 }`},
 }
+
+// Example is a named built-in ChartAssemblyInput JSON document from flint-edit.
+type Example struct {
+	Name string
+	Src  string
+}
+
+// Examples returns a copy of flint-edit's built-in example documents in order.
+func Examples() []Example {
+	out := make([]Example, len(examples))
+	for i, ex := range examples {
+		out[i] = Example{Name: ex.name, Src: ex.src}
+	}
+	return out
+}

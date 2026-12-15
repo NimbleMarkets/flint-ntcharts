@@ -48,7 +48,7 @@ tasks:
     desc: 'go vet + gofmt check'
     cmds:
       - go vet ./...
-      - test -z "$(gofmt -l compile envelope tui cmd speccheck)" || (echo 'gofmt needed:'; gofmt -l compile envelope tui cmd speccheck; exit 1)
+      - test -z "$(gofmt -l compile envelope tui cmd speccheck raster internal)" || (echo 'gofmt needed:'; gofmt -l compile envelope tui cmd speccheck raster internal; exit 1)
 
   gen-expected:
     desc: 'Regenerate the Node reference envelopes (expect no git diff)'
@@ -162,6 +162,23 @@ tasks:
     cmds:
       - node smoke.mjs
 
+  gallery:
+    desc: 'Build the 78-chart HTML contact sheet (terminal + compact + raster) into gallery/dist/'
+    cmds:
+      - go run ./internal/gallery {{.CLI_ARGS}}
+
+  gallery-all:
+    desc: 'Build the full-corpus HTML contact sheet (all supported Flint cases) into gallery/dist/'
+    cmds:
+      - go run ./internal/gallery -all {{.CLI_ARGS}}
+
+  gallery-serve:
+    desc: 'Build and serve the HTML contact sheet at http://localhost:8001/'
+    deps: [gallery]
+    cmds:
+      - echo 'Serving contact sheet at http://localhost:8001/'
+      - python3 -m http.server 8001 --bind 127.0.0.1 -d gallery/dist
+
   gif:
     desc: 'Record cmd/flint-edit/demo.gif from its VHS tape (needs vhs, ttyd, ffmpeg)'
     deps: [build]
@@ -170,6 +187,6 @@ tasks:
       - vhs cmd/flint-edit/demo.tape
 
   clean:
-    desc: 'Remove build artifacts (bin/, js/dist/)'
+    desc: 'Remove build artifacts (bin/, js/dist/, gallery/dist/)'
     cmds:
-      - rm -rf bin js/dist
+      - rm -rf bin js/dist gallery/dist

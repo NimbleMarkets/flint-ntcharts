@@ -13,6 +13,7 @@
  * **Behavior change:** unfaithful chart shapes are declined with a clear error naming the fields instead of drawing an empty or misleading chart: bars with no quantitative axis, a line chart whose Y is not a measure, a scatter plot on two categorical axes, and a faceted candlestick chart.
  * Update `go-analyze/charts` to v0.6.4 and overhaul `raster`: report ECharts conversion errors; reconstruct candlestick `[open, close, low, high]` tuples and gaps instead of drawing flat dashes; place numeric and time X series on up to 360 evenly spaced slots across round/fitted bounds (preserving explicit `null` line gaps and wrapped points); unstack range-area lines; render `themeRiver` streamgraphs as lines; round fractional Flint 1.1 compact sizes; format sub-unit values to 3 significant digits; add plot padding, nice value ticks, horizontal top/bottom legends clear of the title, and zero baselines on unpinned value axes; and return `raster.ErrUnsupported` for category-Y points and non-monotonic connected-scatter paths so viewers fall back to text.
  * Expand `flint-edit` to 30 built-in examples (example 8 is now a raster Pie Chart, since Grouped Bars render natively in text). Examples may carry `info` notes.
+ * Add `internal/gallery` (`task gallery`, `task gallery-all`, `task gallery-serve`), an HTML contact-sheet generator rendering `flint-edit` examples and Flint corpus cases cell-by-cell at `72×18` and `44×15` terminal sizes alongside interactive mark selection and `640×360` raster PNGs, with `-compare` baseline diffing.
 
 ## v0.3.1 (2026-10-10)
 

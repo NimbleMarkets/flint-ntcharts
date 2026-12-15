@@ -135,7 +135,8 @@ func TestExamplesCompile(t *testing.T) {
 	names := []string{"Bar Chart", "Timeseries Line", "Candlestick", "Log Scale", "Heatmap", "Histogram", "Calendar Heatmap", "Pie Chart (raster)", "Combo Chart",
 		"Grouped Bars", "Pyramid", "Density Plot", "Range Area", "Regression",
 		"Stacked Bars", "Long Names", "Net Cash Flow", "Hourly Traffic", "Scatter Groups", "Theme (Economist)", "Streamgraph", "Slope Chart",
-		"Strip Plot", "ECDF", "Lollipop", "Sparklines", "Connected Scatter", "Ranged Dots", "Area Chart", "Diverging Heatmap"}
+		"Strip Plot", "ECDF", "Lollipop", "Sparklines", "Connected Scatter", "Ranged Dots", "Area Chart", "Diverging Heatmap",
+		"Bump Chart", "Waterfall", "Gantt Chart", "Boxplot", "Bullet Chart", "Bar Table"}
 	if len(examples) != len(names) {
 		t.Fatalf("expected %d examples, got %d", len(names), len(examples))
 	}

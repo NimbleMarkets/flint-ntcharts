@@ -2216,6 +2216,147 @@ var examples = []example{
     }
   }
 }`},
+	{name: "Bump Chart", src: `{
+  "data": { "values": [
+    {"year": "2012", "country": "United States", "rank": 1},
+    {"year": "2016", "country": "United States", "rank": 1},
+    {"year": "2020", "country": "United States", "rank": 1},
+    {"year": "2024", "country": "United States", "rank": 1},
+    {"year": "2012", "country": "China", "rank": 2},
+    {"year": "2016", "country": "China", "rank": 3},
+    {"year": "2020", "country": "China", "rank": 2},
+    {"year": "2024", "country": "China", "rank": 2},
+    {"year": "2012", "country": "Great Britain", "rank": 3},
+    {"year": "2016", "country": "Great Britain", "rank": 2},
+    {"year": "2020", "country": "Great Britain", "rank": 4},
+    {"year": "2024", "country": "Great Britain", "rank": 5},
+    {"year": "2012", "country": "Japan", "rank": 5},
+    {"year": "2016", "country": "Japan", "rank": 4},
+    {"year": "2020", "country": "Japan", "rank": 3},
+    {"year": "2024", "country": "Japan", "rank": 3},
+    {"year": "2012", "country": "Australia", "rank": 4},
+    {"year": "2016", "country": "Australia", "rank": 5},
+    {"year": "2020", "country": "Australia", "rank": 5},
+    {"year": "2024", "country": "Australia", "rank": 4}
+  ]},
+  "semantic_types": { "year": "Year", "country": "Country", "rank": "Rank" },
+  "theme_spec": "nyt",
+  "chart_spec": {
+    "chartType": "Bump Chart",
+    "label": "SUMMER OLYMPICS",
+    "title": "Medal-table rank (top 5 nations)",
+    "source": "Source: IOC medal standings",
+    "encodings": {
+      "x": {"field": "year"},
+      "y": {"field": "rank"},
+      "color": {"field": "country"}
+    }
+  }
+}`},
+	{name: "Waterfall", src: `{
+  "data": { "values": [
+    {"step": "Revenue",   "amount": 1000},
+    {"step": "COGS",      "amount": -400},
+    {"step": "R&D",       "amount": -180},
+    {"step": "Sales",     "amount": -170},
+    {"step": "Tax",       "amount": -80},
+    {"step": "Net Income","amount": 170}
+  ]},
+  "semantic_types": { "step": "Category", "amount": {"semanticType": "Price", "unit": "USD"} },
+  "chart_spec": {
+    "chartType": "Waterfall Chart",
+    "title": "Quarterly P&L bridge ($k)",
+    "encodings": {
+      "x": {"field": "step"},
+      "y": {"field": "amount"}
+    }
+  }
+}`},
+	{name: "Gantt Chart", src: `{
+  "data": { "values": [
+    {"task": "Requirements", "start": "2026-01-05", "end": "2026-01-26", "phase": "Plan"},
+    {"task": "Design",       "start": "2026-01-19", "end": "2026-02-16", "phase": "Plan"},
+    {"task": "Backend",      "start": "2026-02-09", "end": "2026-04-06", "phase": "Build"},
+    {"task": "Frontend",     "start": "2026-02-23", "end": "2026-04-20", "phase": "Build"},
+    {"task": "QA & Beta",    "start": "2026-04-13", "end": "2026-05-18", "phase": "Verify"},
+    {"task": "Launch",       "start": "2026-05-18", "end": "2026-06-01", "phase": "Release"}
+  ]},
+  "semantic_types": { "task": "Category", "start": "Date", "end": "Date", "phase": "Category" },
+  "chart_spec": {
+    "chartType": "Gantt Chart",
+    "title": "Platform release schedule",
+    "encodings": {
+      "y": {"field": "task"},
+      "x": {"field": "start"},
+      "x2": {"field": "end"},
+      "color": {"field": "phase"}
+    }
+  }
+}`},
+	{name: "Boxplot", src: `{
+  "data": { "values": [
+    {"region": "us-east", "latency": 18}, {"region": "us-east", "latency": 22},
+    {"region": "us-east", "latency": 24}, {"region": "us-east", "latency": 25},
+    {"region": "us-east", "latency": 29}, {"region": "us-east", "latency": 34},
+    {"region": "us-east", "latency": 41},
+    {"region": "eu-west", "latency": 32}, {"region": "eu-west", "latency": 38},
+    {"region": "eu-west", "latency": 42}, {"region": "eu-west", "latency": 44},
+    {"region": "eu-west", "latency": 49}, {"region": "eu-west", "latency": 55},
+    {"region": "eu-west", "latency": 64},
+    {"region": "ap-south", "latency": 48}, {"region": "ap-south", "latency": 56},
+    {"region": "ap-south", "latency": 62}, {"region": "ap-south", "latency": 68},
+    {"region": "ap-south", "latency": 75}, {"region": "ap-south", "latency": 84},
+    {"region": "ap-south", "latency": 96}
+  ]},
+  "semantic_types": { "region": "Category", "latency": "Quantity" },
+  "chart_spec": {
+    "chartType": "Boxplot",
+    "title": "API response latency by region (ms)",
+    "encodings": {
+      "x": {"field": "region"},
+      "y": {"field": "latency"}
+    }
+  }
+}`},
+	{name: "Bullet Chart", src: `{
+  "data": { "values": [
+    {"rep": "Anna",  "sales": 284, "quota": 300},
+    {"rep": "Ben",   "sales": 172, "quota": 150},
+    {"rep": "Carla", "sales": 248, "quota": 220},
+    {"rep": "Diego", "sales": 305, "quota": 280},
+    {"rep": "Eve",   "sales": 198, "quota": 250},
+    {"rep": "Frank", "sales": 226, "quota": 210}
+  ]},
+  "semantic_types": { "rep": "Category", "sales": "Quantity", "quota": "Quantity" },
+  "chart_spec": {
+    "chartType": "Bullet Chart",
+    "title": "Q4 bookings vs quota ($k)",
+    "encodings": {
+      "y": {"field": "rep"},
+      "x": {"field": "sales"},
+      "goal": {"field": "quota"}
+    }
+  }
+}`},
+	{name: "Bar Table", src: `{
+  "data": { "values": [
+    {"segment": "Enterprise",   "arr": 420},
+    {"segment": "Mid-Market",   "arr": 265},
+    {"segment": "Commercial",   "arr": 145},
+    {"segment": "Self-Serve",   "arr": 95},
+    {"segment": "Public Sector","arr": 55},
+    {"segment": "Partners",     "arr": 20}
+  ]},
+  "semantic_types": { "segment": "Category", "arr": {"semanticType": "Amount", "unit": "USD"} },
+  "chart_spec": {
+    "chartType": "Bar Table",
+    "title": "ARR contribution by segment ($M)",
+    "encodings": {
+      "y": {"field": "segment"},
+      "x": {"field": "arr"}
+    }
+  }
+}`},
 }
 
 // Example is a named built-in ChartAssemblyInput JSON document from flint-edit.

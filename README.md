@@ -52,9 +52,9 @@ flint-chart:
 ```
 
 `cmd/flint-edit` (`go install …/cmd/flint-edit@latest`; also [in the browser](https://nimblemarkets.github.io/flint-ntcharts/); source in [`demo/`](demo/), `task site-serve` builds it locally; `task site-serve-dev` builds it with this tree's compiler instead of the one `ntshim` ships, which is how to try compiler changes in the browser before an `ntshim` release carries them). In a terminal, `task demo` runs it and `task demo -- -example 8` starts on the raster chart is a split-pane playground: edit the
-JSON on the left, watch the chart on the right. `ctrl+n` steps through the built-in examples
-(bar, time series, candlestick, log scale, heatmap, histogram, calendar heatmap, a pie chart as a raster chart, combo chart, grouped bars, pyramid, density plot, range area, regression, stacked bars, long names drawn as horizontal bars, negative values, clock hours, scatter groups, a Flint theme, streamgraph, slope chart, strip plot, ECDF, lollipop, sparklines, connected scatter, ranged dots, area chart and a diverging heatmap);
-`ctrl+1`‥`9` / `alt+1`‥`9` jump to one directly in terminals that deliver those chords. `flint-edit -example 8` starts on example 8. The lower-right corner shows which example is loaded and the kind of chart in the spec, e.g. `3/30 · Candlestick Chart`, with `(edited)` once the spec is changed. `ctrl+r` (or `alt+r`, in terminals that send Alt as Meta)
+JSON on the left, watch the chart on the right. `ctrl+n` steps through the 36 built-in examples
+(bar, time series, candlestick, log scale, heatmap, histogram, calendar heatmap, a pie chart as a raster chart, combo chart, grouped bars, pyramid, density plot, range area, regression, stacked bars, long names drawn as horizontal bars, negative values, clock hours, scatter groups, a Flint theme, streamgraph, slope chart, strip plot, ECDF, lollipop, sparklines, connected scatter, ranged dots, area chart, diverging heatmap, bump chart, waterfall, Gantt chart, boxplot, bullet chart and bar table);
+`ctrl+1`‥`9` / `alt+1`‥`9` jump to one directly in terminals that deliver those chords. `flint-edit -example 8` starts on example 8. The lower-right corner shows which example is loaded and the kind of chart in the spec, e.g. `3/36 · Candlestick Chart`, with `(edited)` once the spec is changed. `ctrl+r` (or `alt+r`, in terminals that send Alt as Meta)
 flips the chart between the text and raster renderers, for the example on screen and without editing it; `ctrl+g` switches a
 raster chart between Kitty graphics and glyphs.
 
@@ -139,7 +139,7 @@ There are two failure layers, both specified:
 
 ### Raster renderer (opt-in)
 
-The text renderer draws seven kinds of chart and approximates a few more. For anything else,
+The text renderer draws thirty kinds of Flint chart natively (and approximates a few more where noted). For anything else,
 add `"renderer": "raster"` to the input document (or pass `envelope.WithRenderer("raster")`).
 The compiler then returns flint's ECharts option instead of an ntcharts spec, and the
 [`raster`](raster/) package draws it as an image with
@@ -283,8 +283,11 @@ and compiled/built accordingly:
 | `type` | a raw `ntcharts/v2/spec.Spec` document | re-sized to the current terminal and built directly |
 | `error` | an upstream compiler error envelope (`{"error":{"message"}}`) | the `message` is surfaced verbatim as the render error (status line), same as a compile-time failure from the `chart_spec` path |
 
-A `theme_spec` beside `chart_spec` (a Flint theme preset name, or a `ThemeSpec`) colours the
-series with the theme's categorical, single, sequential and diverging inks. Text and axis inks
+A `theme_spec` beside `chart_spec` (any of Flint's 14 theme preset names, or a `ThemeSpec`)
+grounds the theme's series inks (categorical, single, sequential and diverging), legend placement
+(including right-margin `series-end` labels for `nyt`, `economist`, `ft`, `fivethirtyeight`, `vox`
+and `quartz`), value-label policy, line vertex points, and editorial header/footer house rules,
+alongside `chart_spec.label` kickers and `chart_spec.source` attribution rows. Text and axis inks
 are left to the terminal; an unknown theme warns `theme-unknown`.
 
 Anything else (or invalid JSON) is a sniff error, surfaced on the status line without
@@ -302,13 +305,14 @@ needing a fresh document push.
 - `q` or `ctrl+c` — quit
 - `r` — flip the chart between the text and raster renderers (a chart one of them cannot draw stays as it is, with the reason on the status line)
 - `g` — switch a raster chart between terminal graphics (Kitty, Sixel, or iTerm2) and glyphs
-- Arrows / Tab / Shift+Tab — inspect bar, scatter or heatmap marks; Home / End jump to the first / last mark
+- Arrows / Tab / Shift+Tab — inspect marks on interactive charts (bars, grouped bars, bullet charts, bar tables, scatter plots, heatmaps, waterfalls, Gantt charts, boxplots, ranged dot plots, and mark-enabled line, slope, bump, time-series and combo charts); Home / End jump to the first / last mark
 - Enter / Space — toggle the inspected mark in the selection; Escape clears selection
 - Left click — select a painted mark; repeated clicks cycle overlapping observations
 
 Inspection shows original field values on the status line. Zero-height bars remain
-keyboard-inspectable. Raster images and other chart families do not yet expose
-selection. Embedders opt in with `FrameOptions{Interactive: true}` and forward
+keyboard-inspectable, and declarative `updates` (`set-style` emphasis) pre-populate the
+initial highlight set on load. Raster images and static lines without `interaction_spec`
+or `updates` do not capture the mouse, leaving terminal text selection intact. Embedders opt in with `FrameOptions{Interactive: true}` and forward
 chart-local input through `Pane.Update`; `spec.InspectionMsg` and
 `spec.SelectionMsg` carry independent snapshots of the mark IDs and field values.
 
@@ -420,8 +424,7 @@ The renderer draws the line over the bars.
 The initial terminal implementation supports vertical bars and linear axes.
 Facets and encoding-level aggregation are rejected; pre-aggregate input for
 reductions other than the default category sums. Rounded corners and log-scale
-requests produce warnings. Both Go modules require `ntcharts` v2.10.0; no sibling
-checkout or local workspace override is required.
+requests produce warnings. Both Go modules require `ntcharts` v2.11.0.
 
 ```sh
 go run ./cmd/flint-edit -example 9
@@ -455,7 +458,8 @@ go run ./cmd/flint-tui testdata/fixtures-terminal/strip.json
 go run ./cmd/flint-tui testdata/fixtures-terminal/strip-dense.json
 ```
 
-Slope Chart treats two or more periods as categories, orders numeric/date periods
+Slope Chart treats two or more periods as categories (marking intermediate vertices with `•`
+on 3+ period slopegraphs), orders numeric/date periods
 naturally, groups by color or detail, and fits the Y range by default. Endpoint
 value labels are omitted with a warning unless `showText: false` is requested.
 The dense Strip example has 120 observations across three groups, overlapping
@@ -488,8 +492,12 @@ rather than sum, `resolvePivotAggregate`), lays bars on dates out as bands the w
 Chart.js backend does (`detectBandedAxisForceDiscrete`), draws a bar request on two
 categorical axes as a count heatmap, and emits fractional font sizes in compact ECharts
 charts; 1.2 adds cyclic color schemes (`horizon`, `wheel`, `romao`, `twilight`,
-`twilightshifted`), bound category colors, lopsided diverging ramps, and multi-period Slope
-Charts. Bumping it is a deliberate step: update the pin, run the suite, review what the
+`twilightshifted`), bound category colors, encoding-level color controls (`colors`, `mid`,
+`reverse`, `domain`, `bins`, inline hex stop arrays), skewed stepped diverging heatmap ramps,
+`options.locale` and `field_display_names`, encoding shorthand and two-axis `transform`
+(`chartType` + `arrange`), editorial chrome (`label`, `source`, `series-end` legends, house
+rules), declarative `updates` (`annotate-reference` rules/targets and `set-style` highlights),
+multi-period Slope Charts, and range/rank chart types. Bumping it is a deliberate step: update the pin, run the suite, review what the
 [upstream corpus](#running-the-typescript-test-suite) says changed, regenerate goldens, then
 `make wasm`.
 
@@ -499,30 +507,36 @@ Charts. Bumping it is a deliberate step: update the pin, run the suite, review w
   flint's Chart.js bars are; several rows on one bar combine by the measure's rule, and a facet
   is merged into each bar, each with an `info` warning)
 - Stacked Bar Chart
-- Line Chart (the measure along y)
+- Grouped Bar Chart (one coloured bar per group, an empty bar between categories; lanes follow flint's
+  `dodge` plan; a grouping with more than 10 values is combined, `too-many-groups`)
+- Pyramid Chart (two groups back to back on a symmetric axis; the sides are named in a `pyramid-sides` warning)
+- Bullet Chart (horizontal measure bars with per-category `┃` target markers from `goal`/`target` encodings or `annotate-reference` updates)
+- Bar Table (horizontal ranked bars with pre-overflow top-N + `"Others"` rollup and `(XX%)` share labels)
+- Waterfall Chart (floating cumulative bridge bars from `y0` to `y`, coloured by rise, fall, and total/subtotal steps)
+- Gantt Chart (horizontal floating time or numeric interval bars per task, coloured by phase/group in top-to-bottom task order)
+- Boxplot (5-number summary whiskers, IQR box, and median tick computed per group)
+- Ranged Dot Plot (native dumbbell spans `○───•` per category connecting paired endpoints)
+- Line Chart (the measure along y; fitted numeric X bounds when data sits far from zero)
+- Bump Chart (ordinal or temporal X with reversed rank Y axis so rank 1 sits at the top, `•` rank vertices, and `series-end` right-margin labels under editorial themes)
+- Slope Chart (two or more categorical periods, with `•` vertex markers on 3+ period slopegraphs; endpoint value labels omitted)
 - Scatter Plot (a categorical y beside a measured x is drawn transposed, `axes-transposed`;
   dates along x are drawn on a time axis)
-- Slope Chart (two categorical periods; endpoint value labels omitted)
 - Strip Plot (aligned points; jitter omitted)
-- Heatmap
+- Heatmap (continuous ramps or stepped class chips when `bins` / skewed diverging breaks apply)
+- Calendar Heatmap (week columns by weekday rows, Monday first; values on a day are summed, or rows counted with no `color`)
 - Candlestick Chart (one instrument; a faceted request is declined)
 - Combo Chart (categorical bars plus a right-axis line)
 - Sparkline (one series, spread over the width; several series are drawn as a line chart)
 - ECDF Plot (cumulative line; steps are drawn as a smooth rise)
-- Connected Scatter Plot (points joined in `order` channel order)
+- Connected Scatter Plot (points joined in `order` channel order, with fitted X and Y bounds)
 - Bubble Chart (drawn as a scatter plot; the size channel is not shown)
 - Histogram (bins the measure; `binCount` property, default 10, limited to what the width fits;
   bars are named by where their bin starts)
 - Area Chart (drawn as a line chart; no fill, not stacked)
 - Lollipop Chart (drawn as a bar chart)
-- Calendar Heatmap (week columns by weekday rows, Monday first; values on a day are summed, or rows counted with no `color`)
-- Grouped Bar Chart (one coloured bar per group, an empty bar between categories; lanes follow flint's
-  `dodge` plan; a grouping with more than 10 values is combined, `too-many-groups`)
-- Pyramid Chart (two groups back to back on a symmetric axis; the sides are named in a `pyramid-sides` warning)
 - Density Plot (flint's Gaussian KDE and bandwidth, drawn as lines; `bandwidth` property)
 - Range Area Chart (each band drawn as its low and high edges in one colour)
 - Streamgraph (drawn as a line chart: each stream is its own line, not stacked)
-- Ranged Dot Plot (drawn as dots per category; the joining line is not shown)
 - Regression (flint's `linear`, `log`, `exp`, `pow`, `quad` and `poly` fits, drawn as a row of points beneath the data)
 
 Only **"Line Chart"** is a registered `chartType` name in the template registry
@@ -608,7 +622,7 @@ npm run corpus:dump -- /tmp/after.json
 diff <(jq -S . /tmp/before.json) <(jq -S . /tmp/after.json)
 ```
 
-To inspect the rendered charts visually as a contact sheet (all 30 `flint-edit` examples plus 48 curated corpus cases — or `-all` for the full corpus — drawn cell-by-cell at `72×18` and `44×15` alongside `640×360` raster PNGs and interactive mark selection):
+To inspect the rendered charts visually as a contact sheet (all 36 `flint-edit` examples plus 61 curated corpus cases — or `-all` for the full corpus — drawn cell-by-cell at `72×18` and `44×15` alongside `640×360` raster PNGs and interactive mark selection):
 
 ```sh
 task gallery-serve                                          # build into gallery/dist/ and serve on :8001
@@ -653,11 +667,10 @@ left in place rather than stripped.
   backend does not run `normalizeChartProperties` (it is not exported; see the "Deviations"
   note at the top of `js/src/ntcharts/shims.ts`), so properties are read as given. The ones
   it acts on:
-  - `includeZero_y` (`true`/`false`) on line, time-series and scatter charts overrides
-    flint's zero-baseline decision; `false` fits the Y axis to the data with 5% padding.
-  - `includeZero_y` on a bar chart, and `includeZero_x` anywhere, cannot be honoured (the
-    terminal bar model always draws from zero; a line chart's numeric X range always reaches 0
-    and a scatter plot's follows the data) and
+  - `includeZero_y` (`true`/`false`) on line, time-series and scatter charts, and `includeZero_x` (`true`/`false`) on numeric line and scatter charts, override
+    flint's zero-baseline decision; `false` fits the axis to the data with 5% padding.
+  - `includeZero_y` on a bar chart, and `includeZero_x` on categorical or time axes, cannot be honoured (the
+    terminal bar model always draws from zero) and
     produce an `info` warning, `chart-property-unsupported`.
   - `logScale_x` / `logScale_y` (`true`) emit `scale: "log"` on the axis: Y on line, scatter,
     time-series and candlestick charts, X on numeric line and scatter charts. A log axis has
@@ -673,7 +686,7 @@ left in place rather than stripped.
   - `labelStride` (a whole number ≥ 1) names every n-th band of an ordered axis.
   - `valueLabels` (`true` / `false`) prints each bar's value at its end. By default values
     print when there are at most 16 bars and every value fits within its bar.
-  - `legend` (`top` / `bottom` / `none`) places the legend in the `tui` frame.
+  - `legend` (`top` / `bottom` / `series-end` / `none`) places the legend in the `tui` frame.
 - **Bar charts are truncated to what the terminal can draw.** The ntcharts bar model needs
   two cells per bar (the bar and its gap), so a chart `W` cells wide shows at most `W/2`
   categories (`H/2` for horizontal bars). Past that, flint's overflow handling keeps the
@@ -690,8 +703,6 @@ left in place rather than stripped.
 - **Value axes are nice.** Every measured axis, the right axis included, labels round values
   and widens to whole strides, as flint's quantitative scales do. Each label sits on the nearest
   row, so the gaps between labels can differ by a row.
-- **A numeric line chart's X axis reaches 0.** The ntcharts line spec has no X range, so data
-  far from zero sits in part of the width; an `info` warning, `x-axis-from-zero`, says how much.
 - **Time-axis labels sit on a fixed step.** ntcharts' time axis offers a label every 4 columns and
   prints the date at that column, so with a coarse format a label such as `Feb` can sit up to three
   columns past Feb 1. A line whose dates run at a regular cadence (years, quarters, months or a

@@ -1,5 +1,5 @@
 // Emit Flint corpus ChartAssemblyInput cases as JSON sections on stdout for
-// internal/gallery. By default it emits the 48 curated corpus cases across five
+// internal/gallery. By default it emits curated corpus cases across six
 // thematic sections; pass --all to emit every case from supported chart types.
 //
 //   cd js && npx tsx scripts/gallery-cases.ts [--all]
@@ -31,8 +31,28 @@ interface GallerySectionInput {
 
 const CURATED: { id: string; title: string; desc: string; specs: string[] }[] = [
   {
+    id: "flint12",
+    title: "Flint 1.2 & range/rank chart types",
+    desc: "Six newly compiled terminal chart types (Bump, Waterfall, Gantt, Boxplot, Bullet, Bar Table) alongside native dumbbell Ranged Dot Plots and multi-period Slope Charts.",
+    specs: [
+      "Bump Chart #0",
+      "Bump Chart #6",
+      "Waterfall Chart #0",
+      "Waterfall Chart #2",
+      "Gantt Chart #0",
+      "Gantt Chart #1",
+      "Boxplot #0",
+      "Boxplot #10",
+      "Bullet Chart #0",
+      "Bullet Chart #2",
+      "Bar Table #1",
+      "Bar Table #6",
+      "Bar Table #19",
+    ],
+  },
+  {
     id: "new",
-    title: "New chart types",
+    title: "Flint 1.1 chart types",
     desc: "Seven Flint 1.1 chart types drawn natively in the terminal (Grouped Bar, Pyramid, Density, Range Area, Streamgraph, Ranged Dot, Regression).",
     specs: [
       "Grouped Bar Chart #0",

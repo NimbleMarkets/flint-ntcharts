@@ -112,3 +112,44 @@ func TestMouseCapturedOnlyForInteractiveCharts(t *testing.T) {
 		t.Errorf("line chart: mouse mode %v, want none", got)
 	}
 }
+
+func TestInteractiveFramedChromeAndGroupedBars(t *testing.T) {
+	c, err := compile.New(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(context.Background())
+
+	grouped := []byte(`{
+		"data": {"values": [
+			{"region": "North", "channel": "Online", "sales": 30},
+			{"region": "North", "channel": "Store", "sales": 20},
+			{"region": "South", "channel": "Online", "sales": 40},
+			{"region": "South", "channel": "Store", "sales": 25}
+		]},
+		"chart_spec": {
+			"title": "Sales by Region",
+			"chartType": "Grouped Bar Chart",
+			"encodings": {"x": {"field": "region"}, "y": {"field": "sales"}, "group": {"field": "channel"}}
+		}
+	}`)
+	f, err := RenderFrame(c, grouped, 64, 20, FrameOptions{Interactive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Interactive == nil || len(f.Interactive.Marks()) != 4 {
+		t.Fatalf("expected 4 interactive grouped-bar marks (spacers excluded), got %v", f.Interactive)
+	}
+	if len(f.top) == 0 {
+		t.Fatal("expected framed title/legend rows above interactive plot")
+	}
+
+	pane := NewPane()
+	defer func() { drivePane(t, &pane, pane.Close()) }()
+	drivePane(t, &pane, pane.Apply(f))
+	// Clicking in the title row above the plot must not select a mark.
+	drivePane(t, &pane, pane.Update(tea.MouseClickMsg{X: 2, Y: 0, Button: tea.MouseLeft}))
+	if got := len(pane.interactive.Selection().Marks); got != 0 {
+		t.Fatalf("click in chrome selected %d marks", got)
+	}
+}

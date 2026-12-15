@@ -72,3 +72,10 @@ export function markResolver(original: Row[], converted: Row[], idKeys?: readonl
     return mark;
   };
 }
+
+// groupMark builds a stable mark for a bar combined across multiple rows:
+// identified by its grouping fields, carrying only the combined fields.
+export function groupMark(fields: Row, groupKeys: readonly string[]): NtMark {
+  const key = canonical(pick(fields, groupKeys));
+  return { id: `row:${digest(key)}:0`, fields: structuredClone(fields) };
+}

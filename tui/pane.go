@@ -21,6 +21,7 @@ type Frame struct {
 	Text        string
 	Image       image.Image
 	Warnings    []envelope.Warning
+	top, bottom []string
 }
 
 // Pane shows the chart area of a viewer. It holds the latest [Frame] and draws
@@ -38,11 +39,12 @@ type Frame struct {
 // A Pane may be held by value in a Bubble Tea model; its underlying Picture is
 // shared by pointer and must be closed via Close before quitting.
 type Pane struct {
-	interactive *spec.InteractiveModel
-	pic         *ntpicture.Picture
-	text        string
-	hasImage    bool
-	kittyForced bool
+	interactive           *spec.InteractiveModel
+	frameTop, frameBottom []string
+	pic                   *ntpicture.Picture
+	text                  string
+	hasImage              bool
+	kittyForced           bool
 }
 
 // parseKittyEnv maps a truthy/falsy Kitty override string to a capability.
@@ -167,6 +169,7 @@ func (p *Pane) Apply(f Frame) tea.Cmd {
 		}
 	}
 	p.interactive = f.Interactive
+	p.frameTop, p.frameBottom = f.top, f.bottom
 	if f.Image != nil {
 		p.hasImage = true
 		return pic.SetImage(f.Image)
@@ -235,7 +238,14 @@ func (p *Pane) Update(msg tea.Msg) tea.Cmd {
 	cmds := []tea.Cmd{p.ensurePic().Update(msg)}
 	if p.Interactive() {
 		// Host layout sizes the chart; terminal WindowSizeMsg is not pane-local.
-		if _, resize := msg.(tea.WindowSizeMsg); !resize {
+		switch m := msg.(type) {
+		case tea.WindowSizeMsg:
+		case tea.MouseClickMsg:
+			m.Y -= len(p.frameTop)
+			if m.Y >= 0 {
+				cmds = append(cmds, p.interactive.Update(m))
+			}
+		default:
 			cmds = append(cmds, p.interactive.Update(msg))
 		}
 	}
@@ -249,7 +259,14 @@ func (p *Pane) View() string {
 		return strings.TrimRight(p.ensurePic().View(), "\n")
 	}
 	if p.interactive != nil {
-		return p.interactive.View()
+		if len(p.frameTop) == 0 && len(p.frameBottom) == 0 {
+			return p.interactive.View()
+		}
+		rows := make([]string, 0, len(p.frameTop)+1+len(p.frameBottom))
+		rows = append(rows, p.frameTop...)
+		rows = append(rows, p.interactive.View())
+		rows = append(rows, p.frameBottom...)
+		return strings.Join(rows, "\n")
 	}
 	return p.text
 }

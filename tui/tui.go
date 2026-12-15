@@ -85,7 +85,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.notice = ""
 		if msg.err == nil {
 			// errors keep the last good chart
-			return m, m.pane.Apply(Frame{Text: msg.view, Image: msg.img, Interactive: msg.interactive})
+			return m, m.pane.Apply(Frame{Text: msg.view, Image: msg.img, Interactive: msg.interactive, top: msg.top, bottom: msg.bottom})
 		}
 		return m, nil
 	case spec.InspectionMsg:

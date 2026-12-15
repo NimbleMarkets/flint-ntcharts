@@ -51,13 +51,12 @@ func sniff(raw []byte) (docKind, error) {
 type renderedMsg struct {
 	view        string
 	interactive *spec.InteractiveModel
+	top, bottom []string
 	img         image.Image // set instead of view by a raster render
 	warnings    []envelope.Warning
 	err         error
 	gen         int
 }
-
-type viewer interface{ View() string }
 
 // renderDoc compiles/builds raw into a chart view sized w×h (the chart area,
 // status line already excluded by the caller). Errors return err with view
@@ -135,24 +134,27 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 		return renderedMsg{err: err}
 	}
 	if opts.Interactive && (s.Type == spec.ChartTypeBar || s.Type == spec.ChartTypeScatter || s.Type == spec.ChartTypeHeatmap) && !spec.IsCategoricalCombo(s) {
-		model, err := spec.BuildInteractive(s)
+		top, bottom, plot, cerr := frameChrome(s, w, h)
+		if cerr != nil {
+			return renderedMsg{err: cerr}
+		}
+		is := s
+		is.Width, is.Height = w, plot
+		model, err := spec.BuildInteractive(is)
 		if err == nil {
-			return renderedMsg{view: model.View(), interactive: model, warnings: warnings}
+			rows := append(append(append([]string(nil), top...), model.View()), bottom...)
+			return renderedMsg{view: strings.Join(rows, "\n"), interactive: model, top: top, bottom: bottom, warnings: warnings}
 		}
 		// Selection is an extra: a spec whose marks cannot be selected (missing
 		// or repeated mark IDs, say) still draws as a plain chart below.
 		warnings = append(warnings, envelope.Warning{Severity: "info", Code: "interaction-unavailable",
 			Message: "this chart cannot be made selectable (" + err.Error() + "); showing it without selection"})
 	}
-	model, err := spec.Build(s)
+	view, err := FramedView(s, w, h)
 	if err != nil {
 		return renderedMsg{err: err}
 	}
-	v, ok := model.(viewer)
-	if !ok {
-		return renderedMsg{err: fmt.Errorf("chart model %T has no View", model)}
-	}
-	return renderedMsg{view: v.View(), warnings: warnings}
+	return renderedMsg{view: view, warnings: warnings}
 }
 
 // Render compiles and builds raw into a chart view sized to a w×h cell area,
@@ -195,7 +197,7 @@ func RenderFrame(c Compiler, raw []byte, w, h int, opts FrameOptions) (Frame, er
 	if m.err != nil {
 		return Frame{}, m.err
 	}
-	return Frame{Text: m.view, Image: m.img, Interactive: m.interactive, Warnings: m.warnings}, nil
+	return Frame{Text: m.view, Image: m.img, Interactive: m.interactive, Warnings: m.warnings, top: m.top, bottom: m.bottom}, nil
 }
 
 // ToggleRenderer returns the renderer override that flips the chart on screen:

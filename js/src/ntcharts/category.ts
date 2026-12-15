@@ -1,4 +1,10 @@
 import { splitSeries } from "./series.js";
+import { paletteForScheme } from "./colormap.js";
+import { bandTicks } from "./bands.js";
+import { centerSlots } from "./ticks.js";
+
+// Columns the Y axis labels and line take from a line chart's width.
+export const Y_LABEL_ROOM = 9;
 import type { NtInstantiateContext } from "./assemble.js";
 import type { NtSeries } from "./types.js";
 
@@ -10,33 +16,31 @@ export function orderCategoryLabels(labels: string[], order?: readonly unknown[]
   return labels.sort((a, b) => (ranks.get(a) ?? Infinity) - (ranks.get(b) ?? Infinity));
 }
 
-// Match ECharts' category ordering: explicit lists take precedence, then
-// sort-by-measure (summed across groups), then the semantic ordinal sequence.
-export function orderBarCategories(labels: string[], ctx: NtInstantiateContext, channel: "x" | "y"): void {
-  const encoding = ctx.encodings[channel];
-  const sortBy = encoding?.sortBy;
-  if (typeof sortBy === "string") {
-    try {
-      const values: unknown = JSON.parse(sortBy);
-      if (Array.isArray(values) && values.length) {
-        orderCategoryLabels(labels, encoding.sortOrder === "descending" ? [...values].reverse() : values);
-        return;
-      }
-    } catch { /* Channel names and invalid JSON fall back as ECharts does. */ }
+const discrete = (t: string | undefined) => t === "nominal" || t === "ordinal";
+
+/**
+ * The axes as a terminal plot can draw them. ntcharts measures along y only: a
+ * categorical y beside a measured x is drawn transposed (the categories along
+ * x), and said so; two categorical axes cannot be drawn at all.
+ */
+export function orientMeasure(ctx: NtInstantiateContext): NtInstantiateContext {
+  const cs = ctx.channelSemantics;
+  const shown = () => (["x", "y"] as const).map((a) => cs[a] ? `${a} = ${cs[a].field} (${cs[a].type})` : `${a} = none`).join(", ");
+  if (!cs.x || !cs.y) throw new Error(`A terminal ${ctx.chartType} needs both x and y; got ${shown()}.`);
+  if (discrete(cs.x.type) && discrete(cs.y.type)) {
+    throw new Error(`A terminal ${ctx.chartType} needs a measured axis; got ${shown()}. Use a Heatmap for two categorical axes.`);
   }
-  orderCategoryLabels(labels, ctx.channelSemantics[channel]?.ordinalSortOrder);
-  if (typeof sortBy !== "string" || !["x", "y", "color", "size", "group"].includes(sortBy)) return;
-  const categoryField = ctx.channelSemantics[channel]?.field ?? encoding?.field;
-  const valueField = ctx.channelSemantics[sortBy]?.field ?? ctx.encodings[sortBy]?.field;
-  if (!categoryField || !valueField) return;
-  const totals = new Map<string, number>();
-  for (const row of ctx.table) {
-    const value = Number(row[valueField]);
-    const category = String(row[categoryField]); // as the templates label it: null is "null"
-    if (Number.isFinite(value)) totals.set(category, (totals.get(category) ?? 0) + value);
-  }
-  const direction = encoding.sortOrder === "ascending" ? 1 : -1;
-  labels.sort((a, b) => direction * ((totals.get(a) ?? 0) - (totals.get(b) ?? 0)));
+  if (cs.y.type === "quantitative") return ctx;
+  ctx.warn({ severity: "info", code: "axes-transposed",
+    message: `drawn transposed: ${cs.y.field} along x and ${cs.x.field} up y, as the terminal measures along y only`,
+    channel: "y", field: cs.y.field } as any);
+  return {
+    ...ctx,
+    channelSemantics: { ...cs, x: cs.y, y: cs.x },
+    encodings: { ...ctx.encodings, x: ctx.encodings.y, y: ctx.encodings.x },
+    ntFormatX: ctx.ntFormatY,
+    ntFormatY: ctx.ntFormatX,
+  };
 }
 
 export function isCategorical(ctx: NtInstantiateContext): boolean {
@@ -63,6 +67,10 @@ export function finishCategorical(ctx: NtInstantiateContext, series: NtSeries[],
     if (line) s.values.sort((a, b) => ranks.get(String(a.x))! - ranks.get(String(b.x))!);
   }
   ctx.emit.x_axis = { type: "category", title: field, labels };
+  const cs = ctx.channelSemantics.x;
+  const ordered = cs.type === "ordinal" || !!cs.ordinalSortOrder?.length;
+  const ticks = bandTicks(ctx, labels, labels, ordered, centerSlots(labels.length, Math.max(1, ctx.emit.width - Y_LABEL_ROOM)), field, "x");
+  if (ticks) ctx.emit.x_axis.tick_labels = ticks;
   ctx.emit.data.series = series;
   if (series.length > 1) ctx.emit.options = { ...ctx.emit.options, show_legend: true };
   if (dropped) ctx.warn({ severity: "warning", code: "invalid-category-point",
@@ -91,6 +99,13 @@ export function categorySeries(ctx: NtInstantiateContext): NtSeries[] {
   }
   ctx.warn({severity: "info", code: "facets-flattened",
     message: "terminal categorical chart draws facets as separate series on one plot"});
-  return [...buckets].flatMap(([key, rows]) => splitSeries(rows, semantics, point)
-    .map(s => ({ ...s, name: `${JSON.parse(key).map(String).join(" / ")}: ${s.name}` })));
+  const flat = [...buckets].flatMap(([key, rows]) => splitSeries(rows, semantics, point)
+    // A facet's series is named by the facet, and by its colour where it has one.
+    .map(s => {
+      const facet = JSON.parse(key).map(String).join(" / ");
+      return { ...s, name: s.name === ctx.channelSemantics.y?.field ? facet : `${facet}: ${s.name}` };
+    }));
+  // Series that the colour channel did not tell apart are told apart by facet.
+  const palette = paletteForScheme(undefined);
+  return flat.map((s, i) => (flat.length > 1 && !s.color ? { ...s, color: palette[i % palette.length] } : s));
 }

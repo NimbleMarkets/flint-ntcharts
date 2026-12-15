@@ -9,6 +9,15 @@ const web = new URL("./dist/", import.meta.url);
 createRequire(import.meta.url)("./dist/wasm_exec.js");
 await import(new URL("ntshim/flintchart/flintchart-shim.js", web));
 
+if (process.env.FLINT_SMOKE_LOCAL === "1") {
+  for (const name of ["bump", "waterfall", "gantt", "boxplot", "bullet", "bar-table"]) {
+    const fixture = dir => readFileSync(new URL(`../testdata/${dir}-terminal/${name}.json`, import.meta.url), "utf8");
+    const result = globalThis.ntshim.flintchart.compile(fixture("fixtures"));
+    if (result !== fixture("expected")) throw new Error(`browser compiler differs from Node for ${name}`);
+    console.log("ok   browser compiler parity for", name);
+  }
+}
+
 const go = new Go();
 const { instance } = await WebAssembly.instantiate(readFileSync(new URL("app.wasm", web)), go.importObject);
 go.run(instance); // blocks inside the Go program; do not await

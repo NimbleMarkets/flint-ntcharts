@@ -162,8 +162,18 @@ tasks:
     cmds:
       - node smoke.mjs
 
+  site-smoke-dev:
+    desc: "Exercise the local browser compiler and demo, including combo charts"
+    deps: [site-dev]
+    dir: demo
+    env:
+      FLINT_SMOKE_COMBO: "1"
+      FLINT_SMOKE_LOCAL: "1"
+    cmds:
+      - node smoke.mjs
+
   gallery:
-    desc: 'Build the 78-chart HTML contact sheet (terminal + compact + raster) into gallery/dist/'
+    desc: 'Build the HTML contact sheet (terminal + compact + raster) into gallery/dist/'
     cmds:
       - go run ./internal/gallery {{.CLI_ARGS}}
 

@@ -79,3 +79,13 @@ export function groupMark(fields: Row, groupKeys: readonly string[]): NtMark {
   const key = canonical(pick(fields, groupKeys));
   return { id: `row:${digest(key)}:0`, fields: structuredClone(fields) };
 }
+
+// A combined bar represents the category and its measures, not any one input row.
+export function categoryMark(
+  resolve: (row: Row) => NtMark | undefined, rows: Row[], category: string, measures: Row,
+): NtMark | undefined {
+  if (!rows.length) return undefined;
+  const first = resolve(rows[0]);
+  if (rows.length === 1) return first;
+  return groupMark({ [category]: first?.fields[category] ?? rows[0][category], ...measures }, [category]);
+}

@@ -154,14 +154,25 @@ func frameLayout(s spec.Spec, meta *envelope.FrameMeta, w, h int) (top, bottom [
 		up = ""
 	}
 
-	// Rows the plot cannot do without: horizontal bars need two each.
+	// Rows the plot cannot do without: range bars share a value axis below the task rows.
 	need := 4
-	if s.Type == spec.ChartTypeBar && s.Options.Orientation == spec.OrientationHorizontal && !spec.IsRangeBar(s) {
+	if s.Type == spec.ChartTypeBar && s.Options.Orientation == spec.OrientationHorizontal {
 		n := len(s.XAxis.Labels)
 		if n == 0 {
 			n = len(spec.DeriveBarLabels(s.Data))
 		}
-		need = max(need, 2*n-1)
+		if spec.IsRangeBar(s) {
+			axisRows := 0
+			if s.YAxis.Show == nil || *s.YAxis.Show {
+				axisRows++
+				if s.YAxis.ShowLabels == nil || *s.YAxis.ShowLabels {
+					axisRows++
+				}
+			}
+			need = max(need, n+axisRows)
+		} else {
+			need = max(need, 2*n-1)
+		}
 	}
 
 	// Lay the chrome out, then give it up a piece at a time until the plot
@@ -410,6 +421,15 @@ func legendRows(s spec.Spec, w int) []string {
 	for i, ser := range series {
 		if ser.Name == "" || strings.HasPrefix(ser.Name, "__") || last[ser.Name] != i {
 			continue
+		}
+		if len(series) == 1 && len(ser.Values) > 0 {
+			p := ser.Values[0]
+			from, to, paired := strings.Cut(ser.Name, " → ")
+			if paired && p.StartSymbol != "" && p.EndSymbol != "" {
+				half := max(1, (w-7)/2)
+				entries = append(entries, p.StartSymbol+" "+ansi.Truncate(from, half, "…")+" → "+p.EndSymbol+" "+ansi.Truncate(to, half, "…"))
+				continue
+			}
 		}
 		mark := "■"
 		switch {

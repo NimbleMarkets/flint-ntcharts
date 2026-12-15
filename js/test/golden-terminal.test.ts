@@ -116,3 +116,9 @@ describe("golden-terminal: sparkline", () => {
     expectGolden("sparkline", out, "terminal");
   });
 });
+
+it.each(["bump", "waterfall", "gantt", "boxplot", "bullet", "bar-table"])("terminal golden for %s", name => {
+  const out = assembleFixture(name, "terminal");
+  expectWithinTerminalBase(out);
+  expectGolden(name, out, "terminal");
+});

@@ -1,0 +1,178 @@
+{
+  "type": "bar",
+  "width": 64,
+  "height": 20,
+  "data": {
+    "series": [
+      {
+        "name": "Meets target",
+        "color": "#2f855a",
+        "values": [
+          {
+            "x": "Anna",
+            "y": 0
+          },
+          {
+            "x": "Ben",
+            "y": 172,
+            "mark": {
+              "id": "row:1hfhw0ikszq:0",
+              "fields": {
+                "rep": "Ben",
+                "sales": 172,
+                "quota": 150
+              }
+            }
+          },
+          {
+            "x": "Carla",
+            "y": 248,
+            "mark": {
+              "id": "row:6ocnozc3rf:0",
+              "fields": {
+                "rep": "Carla",
+                "sales": 248,
+                "quota": 220
+              }
+            }
+          },
+          {
+            "x": "Diego",
+            "y": 305,
+            "mark": {
+              "id": "row:yqfm3oywxb:0",
+              "fields": {
+                "rep": "Diego",
+                "sales": 305,
+                "quota": 280
+              }
+            }
+          },
+          {
+            "x": "Eve",
+            "y": 0
+          },
+          {
+            "x": "Frank",
+            "y": 226,
+            "mark": {
+              "id": "row:zkddj8smno:0",
+              "fields": {
+                "rep": "Frank",
+                "sales": 226,
+                "quota": 210
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "Below target",
+        "color": "#c44e52",
+        "values": [
+          {
+            "x": "Anna",
+            "y": 284,
+            "mark": {
+              "id": "row:21b4z8xi2r4:0",
+              "fields": {
+                "rep": "Anna",
+                "sales": 284,
+                "quota": 300
+              }
+            }
+          },
+          {
+            "x": "Ben",
+            "y": 0
+          },
+          {
+            "x": "Carla",
+            "y": 0
+          },
+          {
+            "x": "Diego",
+            "y": 0
+          },
+          {
+            "x": "Eve",
+            "y": 198,
+            "mark": {
+              "id": "row:1t6c7nwgz70:0",
+              "fields": {
+                "rep": "Eve",
+                "sales": 198,
+                "quota": 250
+              }
+            }
+          },
+          {
+            "x": "Frank",
+            "y": 0
+          }
+        ]
+      }
+    ]
+  },
+  "title": "Q4 bookings vs quota ($k)",
+  "x_axis": {
+    "type": "category",
+    "labels": [
+      "Anna",
+      "Ben",
+      "Carla",
+      "Diego",
+      "Eve",
+      "Frank"
+    ],
+    "title": "rep"
+  },
+  "y_axis": {
+    "title": "sales",
+    "min": 0
+  },
+  "references": [
+    {
+      "axis": "y",
+      "category": "Anna",
+      "value": 300
+    },
+    {
+      "axis": "y",
+      "category": "Ben",
+      "value": 150
+    },
+    {
+      "axis": "y",
+      "category": "Carla",
+      "value": 220
+    },
+    {
+      "axis": "y",
+      "category": "Diego",
+      "value": 280
+    },
+    {
+      "axis": "y",
+      "category": "Eve",
+      "value": 250
+    },
+    {
+      "axis": "y",
+      "category": "Frank",
+      "value": 210
+    },
+    {
+      "axis": "y",
+      "value": 200
+    }
+  ],
+  "options": {
+    "orientation": "horizontal",
+    "stacked": true,
+    "show_legend": true,
+    "show_values": true
+  },
+  "_width": 64,
+  "_height": 20
+}

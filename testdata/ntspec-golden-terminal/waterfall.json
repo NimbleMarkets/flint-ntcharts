@@ -1,0 +1,127 @@
+{
+  "type": "bar",
+  "width": 64,
+  "height": 20,
+  "data": {
+    "series": [
+      {
+        "name": "Total",
+        "values": [
+          {
+            "x": "Revenue",
+            "y0": 0,
+            "y": 1000,
+            "mark": {
+              "id": "row:1wb76ax8217:0",
+              "fields": {
+                "step": "Revenue",
+                "amount": 1000,
+                "kind": "start"
+              }
+            }
+          },
+          {
+            "x": "Net Income",
+            "y0": 0,
+            "y": 170,
+            "mark": {
+              "id": "row:264em6xz0u0:0",
+              "fields": {
+                "step": "Net Income",
+                "amount": 0,
+                "kind": "end"
+              }
+            }
+          }
+        ],
+        "color": "#4e79a7"
+      },
+      {
+        "name": "Decrease",
+        "values": [
+          {
+            "x": "COGS",
+            "y0": 1000,
+            "y": 600,
+            "mark": {
+              "id": "row:3uqwonf0y3:0",
+              "fields": {
+                "step": "COGS",
+                "amount": -400,
+                "kind": "delta"
+              }
+            }
+          },
+          {
+            "x": "R&D",
+            "y0": 600,
+            "y": 420,
+            "mark": {
+              "id": "row:154hms77z3s:0",
+              "fields": {
+                "step": "R&D",
+                "amount": -180,
+                "kind": "delta"
+              }
+            }
+          },
+          {
+            "x": "Sales",
+            "y0": 420,
+            "y": 250,
+            "mark": {
+              "id": "row:ra6i7uap28:0",
+              "fields": {
+                "step": "Sales",
+                "amount": -170,
+                "kind": "delta"
+              }
+            }
+          },
+          {
+            "x": "Tax",
+            "y0": 250,
+            "y": 170,
+            "mark": {
+              "id": "row:2mb5my78rz:0",
+              "fields": {
+                "step": "Tax",
+                "amount": -80,
+                "kind": "delta"
+              }
+            }
+          }
+        ],
+        "color": "#e76f51"
+      }
+    ]
+  },
+  "title": "Quarterly P&L bridge ($k)",
+  "x_axis": {
+    "type": "category",
+    "labels": [
+      "Revenue",
+      "COGS",
+      "R&D",
+      "Sales",
+      "Tax",
+      "Net Income"
+    ],
+    "title": "step"
+  },
+  "y_axis": {
+    "title": "amount",
+    "format": {
+      "kind": "currency",
+      "currency": "$",
+      "precision": 2
+    }
+  },
+  "options": {
+    "show_values": true,
+    "show_legend": true,
+    "nice_ticks": true
+  },
+  "_width": 64,
+  "_height": 20
+}

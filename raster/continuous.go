@@ -450,22 +450,25 @@ func pathOnContinuousX(option []byte) bool {
 	return false
 }
 
-// pointsOnCategoryY reports a line or scatter series drawn against a category
-// Y axis, which go-analyze cannot place.
-func pointsOnCategoryY(option []byte) bool {
+// unsupportedCategoryY identifies series go-analyze cannot place on a category Y axis.
+func unsupportedCategoryY(option []byte) string {
 	var o map[string]any
 	if json.Unmarshal(option, &o) != nil {
-		return false
+		return ""
 	}
 	y := soleAxis(o["yAxis"])
 	if t, _ := y["type"].(string); t != "category" {
-		return false
+		return ""
 	}
 	series, _ := o["series"].([]any)
 	for _, s := range series {
-		if sm, ok := s.(map[string]any); ok && (sm["type"] == "line" || sm["type"] == "scatter") {
-			return true
+		sm, _ := s.(map[string]any)
+		if sm["stack"] == "gantt" {
+			return "Gantt task offsets and phase colors"
+		}
+		if sm["type"] == "line" || sm["type"] == "scatter" {
+			return "points against a category Y axis"
 		}
 	}
-	return false
+	return ""
 }

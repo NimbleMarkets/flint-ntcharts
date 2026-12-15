@@ -336,7 +336,7 @@ func renderRaster(c Compiler, raw []byte, w, h, cellW, cellH int) (renderedMsg, 
 	if res.ECharts == nil {
 		return fallback("raster-fallback", "the compiler returned no raster chart; showing the text chart")
 	}
-	img, err := raster.Render(res.ECharts, w*cellW, h*cellH)
+	img, err := raster.RenderFlint(raw, res.ECharts, w*cellW, h*cellH)
 	switch {
 	case errors.Is(err, raster.ErrBlank):
 		return fallback("raster-fallback", "raster rendered the chart blank; showing the text chart")

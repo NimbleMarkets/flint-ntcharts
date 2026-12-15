@@ -142,3 +142,39 @@ func TestFramedViewSeriesEndEditorialChromeAndSteppedRamp(t *testing.T) {
 		t.Fatalf("expected stepped heatmap class legend, got %q", hLines[0])
 	}
 }
+
+func TestFrameReservesTaskRowsBeforeChrome(t *testing.T) {
+	labels := []string{"First", "Second", "Third", "Fourth", "Fifth", "Sixth"}
+	s := spec.Spec{Type: "bar", Width: 20, Height: 8, Title: "Schedule",
+		XAxis:   spec.XAxis{Labels: labels, Title: "Task"},
+		YAxis:   spec.YAxis{Title: "Days"},
+		Options: spec.Options{Orientation: "horizontal", ShowLegend: true}}
+	ser := spec.Series{Name: "Phase"}
+	for i, label := range labels {
+		start := float64(i)
+		ser.Values = append(ser.Values, spec.DataPoint{X: label, Y0: &start, Y: start + 2})
+	}
+	s.Data.Series = []spec.Series{ser}
+	view, err := FramedViewWithMeta(s, &envelope.FrameMeta{TopRule: true, Label: "Timeline", Source: "Source"}, 20, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(ansi.Strip(view), "\n")
+	if len(rows) != 8 {
+		t.Fatalf("got %d rows\n%s", len(rows), view)
+	}
+	for i, row := range rows {
+		if ansi.StringWidth(row) > 20 || (i < len(labels) && !strings.Contains(row, labels[i])) {
+			t.Fatalf("task layout row %d\n%s", i, view)
+		}
+	}
+}
+
+func TestRangeLegendIdentifiesBothEndpoints(t *testing.T) {
+	s := spec.Spec{Type: "bar", Options: spec.Options{ShowLegend: true}, Data: spec.Data{Series: []spec.Series{{
+		Name: "Men → Women", Values: []spec.DataPoint{{StartSymbol: "○", EndSymbol: "•"}},
+	}}}}
+	if got := ansi.Strip(strings.Join(legendRows(s, 44), "")); got != "○ Men → • Women" {
+		t.Fatalf("legend %q", got)
+	}
+}

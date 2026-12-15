@@ -131,6 +131,10 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
       `To draw other chart types as an image, add "renderer": "raster" to the input.`);
   }
   const rawEncs = normalizeEncodingShorthand(input.chart_spec.encodings ?? {});
+  if (template.chart === "Bullet Chart" && rawEncs.target) {
+    rawEncs.goal ??= rawEncs.target;
+    delete rawEncs.target;
+  }
   const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, rawEncs as Record<string, any>);
   const rawData: Record<string, unknown>[] = (input.data as any).values ?? [];
   const locale = checkLocaleOption(input.options?.locale, warn);
@@ -167,6 +171,12 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   // PHASE 0: semantics + zero.
   const convertedData = convertTemporalData(data, semanticTypes);
   const channelSemantics = resolveSemanticsSafe(encodings, data, semanticTypes, convertedData, template.chart, locale);
+  // Flint resolves aggregates to derived names (v_sum, _count). The terminal
+  // aggregation shim writes each result back under its authored field.
+  for (const [channel, cs] of Object.entries(channelSemantics)) {
+    const enc = encodings[channel];
+    if (enc?.aggregate && enc.field) cs.field = enc.field;
+  }
   const markType = (template.template as any)?.mark ?? "point";
   for (const axis of ["x", "y"] as const) {
     const cs = channelSemantics[axis];
@@ -222,7 +232,7 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   if (input.chart_spec.title) emit.title = input.chart_spec.title;
   if (input.chart_spec.subtitle) emit.subtitle = input.chart_spec.subtitle;
   const ctx: NtInstantiateContext = {
-    channelSemantics, layout, table: overflow.filteredData, fullTable: rawData, encodings,
+    channelSemantics, layout, table: overflow.filteredData, fullTable: convertedData, encodings,
     chartProperties: input.chart_spec.chartProperties, canvasSize: baseSize,
     chartType: template.chart, emit, warn, ntFormatX, ntFormatY, semanticTypes,
     // An aggregated mark is identified by what it groups, not by its value.
@@ -234,6 +244,8 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   applyReversedAxes(emit, channelSemantics);
   applyChannelDisplayAndAxes(emit, encodings, channelSemantics, input.field_display_names);
   terminalStyle(emit, input.chart_spec.chartProperties, themeProfile);
+  // Rounding pinned ranks outwards adds a fictitious rank zero on short plots.
+  if (template.chart === "Bump Chart" && emit.options) delete emit.options.nice_ticks;
   applyLogScale(emit, input.chart_spec.chartProperties, channelSemantics, warn);
   fitNumericXAxis(emit, input.chart_spec.chartProperties, channelSemantics, overflow.filteredData);
   const frame = applyEditorialAndUpdates(emit, input, themeProfile, warn);
@@ -657,6 +669,7 @@ function applyEditorialAndUpdates(
 
   const updates = input.updates ?? [];
   if (updates.length > 0) {
+    const namedRefs = new Map<string, NtReference>();
     const highlighted = new Set<string>();
     const uncompiledIds: string[] = [];
 
@@ -675,15 +688,28 @@ function applyEditorialAndUpdates(
       let handledAllOps = ops.length > 0;
       for (const op of ops) {
         if (op?.op === "annotate-reference") {
-          const val = Number(op?.value?.value ?? op?.value);
-          const axis = op?.value?.axis === "x" ? "x" : "y";
-          if (Number.isFinite(val)) {
-            refs.push({
-              axis,
+          const v = op.value;
+          const name = typeof op.name === "string" ? op.name : undefined;
+          if (v === null && name !== undefined) {
+            namedRefs.delete(name);
+            continue;
+          }
+          // Flint 1.2 uses {x} or {y}. Keep accepting the older {axis, value}.
+          const horizontal = emit.type === "bar" && emit.options?.orientation === "horizontal";
+          const axis = v?.x !== undefined ? "x" : v?.y !== undefined ? "y" : v?.axis ?? (horizontal ? "x" : "y");
+          const raw = v?.x ?? v?.y ?? v?.value ?? v;
+          const val = typeof raw === "string" && raw.trim() ? Number(raw) : raw;
+          if (typeof val === "number" && Number.isFinite(val) && !(v?.x !== undefined && v?.y !== undefined)
+              && (axis === "x" || axis === "y") && !op.targets?.length
+              && (emit.type !== "bar" || axis === (horizontal ? "x" : "y"))) {
+            const ref: NtReference = {
+              axis: horizontal ? "y" : axis,
               value: val,
-              ...(typeof op?.value?.text === "string" ? { label: op.value.text } : {}),
-              ...(typeof op?.value?.color === "string" ? { color: op.value.color } : {}),
-            });
+              ...(typeof v?.text === "string" ? { label: v.text } : {}),
+              ...(typeof v?.color === "string" ? { color: v.color } : {}),
+            };
+            if (name === undefined) refs.push(ref);
+            else namedRefs.set(name, ref);
             continue;
           }
         }
@@ -709,6 +735,7 @@ function applyEditorialAndUpdates(
       }
     }
 
+    refs.push(...namedRefs.values());
     if (highlighted.size > 0) {
       frame.highlight_ids = [...highlighted];
     }

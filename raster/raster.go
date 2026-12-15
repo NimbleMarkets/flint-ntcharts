@@ -33,13 +33,28 @@ var ErrBlank = errors.New("raster: chart rendered blank")
 // or lines against a category Y axis (a ranged dot plot), which it would place
 // by their index, or a line whose X goes back and forth (a connected scatter
 // plot's path), which it can only draw over X slots.
-var ErrUnsupported = errors.New("raster: go-analyze cannot draw this chart's points")
+var ErrUnsupported = errors.New("raster: go-analyze cannot faithfully draw this chart")
+
+// RenderFlint checks semantics that can be lost when Flint emits ECharts.
+// In particular a temporal bump chart can become an ordinary line option
+// with no indication that the rank axis must run downwards.
+func RenderFlint(input, option []byte, w, h int) (image.Image, error) {
+	var doc struct {
+		ChartSpec struct {
+			ChartType string `json:"chartType"`
+		} `json:"chart_spec"`
+	}
+	if json.Unmarshal(input, &doc) == nil && doc.ChartSpec.ChartType == "Bump Chart" {
+		return nil, fmt.Errorf("%w: descending rank axis", ErrUnsupported)
+	}
+	return Render(option, w, h)
+}
 
 // Render draws the ECharts option (as flint emits it) at w×h pixels. It
 // returns [ErrBlank] when the chart's data drew nothing.
 func Render(option []byte, w, h int) (image.Image, error) {
-	if pointsOnCategoryY(option) {
-		return nil, fmt.Errorf("%w: points against a category Y axis", ErrUnsupported)
+	if reason := unsupportedCategoryY(option); reason != "" {
+		return nil, fmt.Errorf("%w: %s", ErrUnsupported, reason)
 	}
 	if pathOnContinuousX(option) {
 		return nil, fmt.Errorf("%w: a path whose X goes back and forth", ErrUnsupported)

@@ -1,0 +1,49 @@
+{
+  "data": {
+    "values": [
+      {
+        "segment": "Enterprise",
+        "arr": 420
+      },
+      {
+        "segment": "Mid-Market",
+        "arr": 265
+      },
+      {
+        "segment": "Commercial",
+        "arr": 145
+      },
+      {
+        "segment": "Self-Serve",
+        "arr": 95
+      },
+      {
+        "segment": "Public Sector",
+        "arr": 55
+      },
+      {
+        "segment": "Partners",
+        "arr": 20
+      }
+    ]
+  },
+  "semantic_types": {
+    "segment": "Category",
+    "arr": {
+      "semanticType": "Amount",
+      "unit": "USD"
+    }
+  },
+  "chart_spec": {
+    "chartType": "Bar Table",
+    "title": "ARR contribution by segment ($M)",
+    "encodings": {
+      "y": {
+        "field": "segment"
+      },
+      "x": {
+        "field": "arr"
+      }
+    }
+  }
+}

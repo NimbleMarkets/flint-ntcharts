@@ -88,7 +88,7 @@ const AGGS: Record<string, (vals: number[]) => number> = {
 // or undefined when no encoding aggregates. Each aggregated row has a distinct
 // combination of them, so they identify it.
 export function aggregationGroupFields(encodings: Record<string, ChartEncoding | undefined>): string[] | undefined {
-  const entries = Object.values(encodings).filter((e): e is ChartEncoding => !!e && !!(e as any).field);
+  const entries = Object.values(encodings).filter((e): e is ChartEncoding => !!e && (!!(e as any).field || (e as any).aggregate === "count"));
   if (!entries.some((e) => (e as any).aggregate)) return undefined;
   return [...new Set(entries.filter((e) => !(e as any).aggregate).map((e) => (e as any).field as string))];
 }
@@ -96,7 +96,7 @@ export function aggregationGroupFields(encodings: Record<string, ChartEncoding |
 export function applyAggregationShim(
   encodings: Record<string, ChartEncoding | undefined>, rows: Row[],
 ): Row[] {
-  const entries = Object.values(encodings).filter((e): e is ChartEncoding => !!e && !!(e as any).field);
+  const entries = Object.values(encodings).filter((e): e is ChartEncoding => !!e && (!!(e as any).field || (e as any).aggregate === "count"));
   const aggFields = entries.filter((e) => (e as any).aggregate);
   if (aggFields.length === 0) return rows;
   const groupFields = entries.filter((e) => !(e as any).aggregate).map((e) => (e as any).field as string);
@@ -113,7 +113,7 @@ export function applyAggregationShim(
       const field = (enc as any).field as string;
       const op = (enc as any).aggregate as string;
       if (op === "count") {
-        merged[field] = bucket.length;
+        merged[field || "_count"] = bucket.length;
       } else {
         const fn = AGGS[op] ?? AGGS.sum;
         merged[field] = fn(bucket.map((r) => Number(r[field])).filter((n) => !Number.isNaN(n)));

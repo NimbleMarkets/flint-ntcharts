@@ -379,7 +379,7 @@ describe("Flint 1.2 capabilities", () => {
       semantic_types: { sales: "Amount" },
       chart_spec: { chartType: "Bar Table", encodings: { y: "emp", x: "sales" } },
     } as any);
-    expect(barTableMany.x_axis?.labels?.at(-1)).toBe("Others");
+    expect(barTableMany.x_axis?.labels?.slice(-1)[0]).toBe("Others");
     expect((barTableMany._warnings ?? []).map((w) => w.code)).not.toContain("overflow");
 
     const rangedDot = assembleNtcharts({
@@ -394,5 +394,94 @@ describe("Flint 1.2 capabilities", () => {
     expect(rangedDot.options?.orientation).toBe("horizontal");
     expect(rangedDot.data.series[0].values?.[0]).toMatchObject({ y0: 62, y: 88, start_symbol: "○", end_symbol: "•" });
     expect((rangedDot._warnings ?? []).map((w) => w.code)).not.toContain("chart-type-approximated");
+  });
+});
+
+describe("terminal chart semantics", () => {
+  const make = (chartType: string, values: object[], encodings: object, chartProperties = {}, updates: object[] = []) =>
+    assembleNtcharts({ data: { values }, semantic_types: { v: "Amount" }, chart_spec: { chartType, encodings, chartProperties }, updates } as any);
+
+  it("treats typed waterfall steps as authoritative", () => {
+    const out = make("Waterfall Chart", [
+      { step: "A", v: 100, kind: "start" },
+      { step: "B", v: -20, kind: "delta" },
+      { step: "C", v: 999, kind: "subtotal" },
+      { step: "D", v: 45, kind: "absolute" },
+      { step: "E", v: 5, kind: "delta" },
+      { step: "F", v: 0, kind: "end" },
+    ], { x: "step", y: "v", color: "kind" }, { totals: "none" });
+    expect(Object.fromEntries(out.data.series.flatMap(s => s.values!.map(p => [p.x, [p.y0, p.y]]))))
+      .toEqual({ A: [0, 100], B: [100, 80], C: [0, 80], D: [0, 45], E: [45, 50], F: [0, 50] });
+  });
+
+  it("does not infer a closing total for an explicit delta", () => {
+    const out = make("Waterfall Chart", [{ k: "A", v: 20, type: "start" }, { k: "B", v: 20, type: "delta" }],
+      { x: "k", y: "v" });
+    expect(out.data.series.flatMap(s => s.values!).find(p => p.x === "B")).toMatchObject({ y0: 20, y: 40 });
+  });
+
+  it("gives the goal binding precedence and reports unsupported targeted rules", () => {
+    const out = make("Bullet Chart", [{ k: "A", v: 10, g: 11, t: 12 }], { y: "k", x: "v", goal: "g", target: "t" },
+      {}, [{ op: "annotate-reference", targets: [{ select: { key: { k: "A" } } }], value: { x: 15 } }]);
+    expect(out.references).toEqual([{ axis: "y", category: "A", value: 11 }]);
+    expect(out._warnings?.some(w => w.code === "updates-not-compiled")).toBe(true);
+  });
+
+  it("preserves per-row targets across named reference replacement and clearing", () => {
+    const ref = (name: string, value: unknown) => ({ op: "annotate-reference", name, value });
+    const out = make("Bullet Chart", [{ k: "A", v: 10, t: 15 }, { k: "B", v: 13, t: null }],
+      { y: "k", x: "v", target: "t" }, {}, [
+        ref("limit", { x: 11 }), ref("remove", { x: 8 }), ref("limit", { x: 12, text: "Goal" }), ref("remove", null),
+      ]);
+    expect(out.references).toEqual([{ axis: "y", category: "A", value: 15 }, { axis: "y", value: 12, label: "Goal" }]);
+  });
+
+  it.each(["Bullet Chart", "Bar Table", "Waterfall Chart"])("%s selects combined measures", chart => {
+    const values = [{ k: "A", v: 20, t: 23 }, { k: "A", v: 30, t: 31 }, { k: "B", v: 80, t: 55 }];
+    const enc = chart === "Waterfall Chart" ? { x: "k", y: "v" } : { y: "k", x: "v", ...(chart === "Bullet Chart" ? { goal: "t" } : {}) };
+    const point = () => make(chart, values, enc).data.series.flatMap(s => s.values!).find(p => p.x === "A" && p.mark)!;
+    const first = point();
+    expect(first.mark?.fields).toEqual({ k: "A", v: 50, ...(chart === "Bullet Chart" ? { t: 54 } : {}) });
+    values[0].v++;
+    expect(point().mark?.id).toBe(first.mark?.id);
+  });
+
+  it("uses the aggregated value field for both bars and selection", () => {
+    const values = [{ k: "A", v: 10 }, { k: "B", v: 20 }, { k: "A", v: 30 }];
+    const out = make("Bar Table", values, { y: "k", x: { field: "v", aggregate: "sum" } });
+    expect(out.data.series[0].values![0]).toMatchObject({ y: 40, mark: { fields: { k: "A", v: 40 } } });
+    const count = make("Bar Table", values, { y: "k", x: { aggregate: "count" } });
+    expect(count.data.series[0].values![0]).toMatchObject({ y: 2, mark: { fields: { k: "A", _count: 2 } } });
+  });
+
+  it("retains pre-aggregated counts when ranking table rows", () => {
+    const out = make("Bar Table", [{ k: "A", v: 1 }, { k: "B", v: 2 }, { k: "A", v: 3 }],
+      { y: "k", x: { field: "v", aggregate: "count" } });
+    expect(out.x_axis?.tick_labels).toEqual(["A (67%)", "B (33%)"]);
+    expect(out.data.series[0].values![0]).toMatchObject({ y: 2, mark: { fields: { k: "A", v: 2 } } });
+  });
+
+  it("keeps omitted rows in the share denominator", () => {
+    const values = [{ k: "A", v: 50 }, { k: "B", v: 30 }, { k: "C", v: 20 }];
+    const table = (props: object) => make("Bar Table", values, { y: "k", x: "v" }, { maxRows: 2, ...props });
+    expect(table({ othersRollup: false }).x_axis?.tick_labels).toEqual(["A (50%)", "B (30%)"]);
+    expect(table({}).x_axis?.tick_labels).toEqual(["A (50%)", "Others (50%)"]);
+    expect(table({ showPercent: false }).x_axis?.tick_labels).toBeUndefined();
+  });
+
+  it("requires an end date for temporal tasks and preserves numeric durations", () => {
+    const task = (start: unknown) => make("Gantt Chart", [{ task: "A", start }], { y: "task", x: "start" });
+    expect(() => task("2026-01-01")).toThrow(/end date/);
+    expect(task(5).data.series[0].values![0]).toMatchObject({ y0: 0, y: 5 });
+  });
+
+  it.each([2, 4, 6, 7])("uses exactly %i bins with skewed diverging data", bins => {
+    const values = Array.from({ length: 20 }, (_, i) => ({ r: String(i % 4), c: String(Math.floor(i / 4)), z: i === 19 ? 120 : i % 5 - 2 }));
+    const out = make("Heatmap", values, { x: "c", y: "r", color: { field: "z", scheme: "redblue", mid: 0, bins } });
+    const heat = out.heat!;
+    expect(out.theme?.gradient).toHaveLength(bins);
+    expect(heat.breaks).toHaveLength(bins - 1);
+    expect(heat.breaks).toContain(0);
+    expect(heat.breaks!.every((v, i, a) => i === 0 || v > a[i - 1])).toBe(true);
   });
 });

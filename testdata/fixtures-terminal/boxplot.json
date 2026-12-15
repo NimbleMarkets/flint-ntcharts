@@ -1,0 +1,106 @@
+{
+  "data": {
+    "values": [
+      {
+        "region": "us-east",
+        "latency": 18
+      },
+      {
+        "region": "us-east",
+        "latency": 22
+      },
+      {
+        "region": "us-east",
+        "latency": 24
+      },
+      {
+        "region": "us-east",
+        "latency": 25
+      },
+      {
+        "region": "us-east",
+        "latency": 29
+      },
+      {
+        "region": "us-east",
+        "latency": 34
+      },
+      {
+        "region": "us-east",
+        "latency": 41
+      },
+      {
+        "region": "eu-west",
+        "latency": 32
+      },
+      {
+        "region": "eu-west",
+        "latency": 38
+      },
+      {
+        "region": "eu-west",
+        "latency": 42
+      },
+      {
+        "region": "eu-west",
+        "latency": 44
+      },
+      {
+        "region": "eu-west",
+        "latency": 49
+      },
+      {
+        "region": "eu-west",
+        "latency": 55
+      },
+      {
+        "region": "eu-west",
+        "latency": 64
+      },
+      {
+        "region": "ap-south",
+        "latency": 48
+      },
+      {
+        "region": "ap-south",
+        "latency": 56
+      },
+      {
+        "region": "ap-south",
+        "latency": 62
+      },
+      {
+        "region": "ap-south",
+        "latency": 68
+      },
+      {
+        "region": "ap-south",
+        "latency": 75
+      },
+      {
+        "region": "ap-south",
+        "latency": 84
+      },
+      {
+        "region": "ap-south",
+        "latency": 96
+      }
+    ]
+  },
+  "semantic_types": {
+    "region": "Category",
+    "latency": "Quantity"
+  },
+  "chart_spec": {
+    "chartType": "Boxplot",
+    "title": "API response latency by region (ms)",
+    "encodings": {
+      "x": {
+        "field": "region"
+      },
+      "y": {
+        "field": "latency"
+      }
+    }
+  }
+}

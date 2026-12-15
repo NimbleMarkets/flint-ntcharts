@@ -1,0 +1,70 @@
+{
+  "data": {
+    "values": [
+      {
+        "rep": "Anna",
+        "sales": 284,
+        "quota": 300
+      },
+      {
+        "rep": "Ben",
+        "sales": 172,
+        "quota": 150
+      },
+      {
+        "rep": "Carla",
+        "sales": 248,
+        "quota": 220
+      },
+      {
+        "rep": "Diego",
+        "sales": 305,
+        "quota": 280
+      },
+      {
+        "rep": "Eve",
+        "sales": 198,
+        "quota": 250
+      },
+      {
+        "rep": "Frank",
+        "sales": 226,
+        "quota": 210
+      }
+    ]
+  },
+  "semantic_types": {
+    "rep": "Category",
+    "sales": "Quantity",
+    "quota": "Quantity"
+  },
+  "chart_spec": {
+    "chartType": "Bullet Chart",
+    "title": "Q4 bookings vs quota ($k)",
+    "encodings": {
+      "y": {
+        "field": "rep"
+      },
+      "x": {
+        "field": "sales"
+      },
+      "target": {
+        "field": "quota"
+      }
+    }
+  },
+  "updates": [
+    {
+      "id": "line",
+      "ops": [
+        {
+          "op": "annotate-reference",
+          "name": "threshold",
+          "value": {
+            "x": 200
+          }
+        }
+      ]
+    }
+  ]
+}

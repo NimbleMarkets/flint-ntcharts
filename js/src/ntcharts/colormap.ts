@@ -322,6 +322,7 @@ const ROUND_STEPS = [1, 5, 2, 2.5];
 function roundBinBreaks(min: number, max: number, count: number): number[] | undefined {
   if (!(count >= 2) || !Number.isFinite(min) || !Number.isFinite(max) || !(max > min)) return undefined;
   const raw = (max - min) / count;
+  if (!Number.isFinite(raw) || raw <= 0) return undefined;
   let best: { edges: number[]; cost: number } | undefined;
   for (let exp = Math.floor(Math.log10(raw)) - 1; exp <= Math.floor(Math.log10(raw)) + 1; exp++) {
     for (const unit of ROUND_STEPS) {
@@ -425,21 +426,28 @@ export function resolveHeatmapColorScale(
   // Stepped classes: explicit `bins >= 2`, or auto-classing badly skewed diverging fields.
   if (requestedBins !== 0 && min < max) {
     if (requestedBins && requestedBins >= 2) {
-      const skewed = !explicitDomain && pivot !== undefined ? skewedDivergingClasses(values ?? [], pivot, requestedBins) : undefined;
-      if (skewed) {
-        const side = Math.max(1, skewed.below, skewed.above);
-        const gradient = [
-          ...Array.from({ length: skewed.below }, (_, i) => sampleRampAt(stops, 0.5 - (0.5 * (skewed.below - i)) / side)),
-          ...(skewed.neutral ? [sampleRampAt(stops, 0.5)] : []),
-          ...Array.from({ length: skewed.above }, (_, i) => sampleRampAt(stops, 0.5 + (0.5 * (i + 1)) / side)),
-        ];
-        return { gradient, breaks: skewed.breaks };
+      if (requestedBins > 256) throw new Error("Terminal heatmaps support at most 256 color bins.");
+      // An authored count is exact. Keep the pivot on a break, even for
+      // skewed data where automatic quantiles would coalesce equal values.
+      const span = max - min;
+      const split = pivot !== undefined && min < pivot && pivot < max;
+      const below = split ? Math.max(1, Math.min(requestedBins - 1, Math.round(requestedBins * ((pivot - min) / span)))) : 0;
+      const above = requestedBins - below;
+      const edges = split ? [
+        ...Array.from({ length: below - 1 }, (_, i) => min + (pivot - min) * ((i + 1) / below)),
+        pivot,
+        ...Array.from({ length: above - 1 }, (_, i) => pivot + (max - pivot) * ((i + 1) / above)),
+      ] : roundBinBreaks(min, max, requestedBins) ??
+        Array.from({ length: requestedBins - 1 }, (_, i) => min + span * ((i + 1) / requestedBins));
+      if (edges.some((e, i) => !Number.isFinite(e) || e >= max || e <= (i ? edges[i - 1] : min))) {
+        throw new Error("Heatmap domain cannot represent the requested color bins.");
       }
-      const edges = roundBinBreaks(min, max, requestedBins) ??
-        Array.from({ length: requestedBins - 1 }, (_, i) => Number((min + ((max - min) * (i + 1)) / requestedBins).toPrecision(12)));
+      const gradient = split ? [
+        ...Array.from({ length: below }, (_, i) => sampleRampAt(stops, 0.5 * i / below)),
+        ...Array.from({ length: above }, (_, i) => sampleRampAt(stops, 0.5 + 0.5 * (i + 1) / above)),
+      ] : resampleRamp(stops, requestedBins);
       return {
-        gradient: resampleRamp(stops, edges.length + 1),
-        breaks: edges,
+        gradient, breaks: edges,
         ...(explicitDomain ? { min_value: explicitDomain[0], max_value: explicitDomain[1] } : {}),
       };
     }

@@ -1,0 +1,129 @@
+{
+  "data": {
+    "values": [
+      {
+        "year": "2012",
+        "country": "United States",
+        "rank": 1
+      },
+      {
+        "year": "2016",
+        "country": "United States",
+        "rank": 1
+      },
+      {
+        "year": "2020",
+        "country": "United States",
+        "rank": 1
+      },
+      {
+        "year": "2024",
+        "country": "United States",
+        "rank": 1
+      },
+      {
+        "year": "2012",
+        "country": "China",
+        "rank": 2
+      },
+      {
+        "year": "2016",
+        "country": "China",
+        "rank": 3
+      },
+      {
+        "year": "2020",
+        "country": "China",
+        "rank": 2
+      },
+      {
+        "year": "2024",
+        "country": "China",
+        "rank": 2
+      },
+      {
+        "year": "2012",
+        "country": "Great Britain",
+        "rank": 3
+      },
+      {
+        "year": "2016",
+        "country": "Great Britain",
+        "rank": 2
+      },
+      {
+        "year": "2020",
+        "country": "Great Britain",
+        "rank": 4
+      },
+      {
+        "year": "2024",
+        "country": "Great Britain",
+        "rank": 5
+      },
+      {
+        "year": "2012",
+        "country": "Japan",
+        "rank": 5
+      },
+      {
+        "year": "2016",
+        "country": "Japan",
+        "rank": 4
+      },
+      {
+        "year": "2020",
+        "country": "Japan",
+        "rank": 3
+      },
+      {
+        "year": "2024",
+        "country": "Japan",
+        "rank": 3
+      },
+      {
+        "year": "2012",
+        "country": "Australia",
+        "rank": 4
+      },
+      {
+        "year": "2016",
+        "country": "Australia",
+        "rank": 5
+      },
+      {
+        "year": "2020",
+        "country": "Australia",
+        "rank": 5
+      },
+      {
+        "year": "2024",
+        "country": "Australia",
+        "rank": 4
+      }
+    ]
+  },
+  "semantic_types": {
+    "year": "Year",
+    "country": "Country",
+    "rank": "Rank"
+  },
+  "theme_spec": "nyt",
+  "chart_spec": {
+    "chartType": "Bump Chart",
+    "label": "SUMMER OLYMPICS",
+    "title": "Medal-table rank (top 5 nations)",
+    "source": "Source: IOC medal standings",
+    "encodings": {
+      "x": {
+        "field": "year"
+      },
+      "y": {
+        "field": "rank"
+      },
+      "color": {
+        "field": "country"
+      }
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { categoryMark } from "../marks.js";
 import type { ChartTemplateDef } from "flint-chart/core";
 import { categoryKey, categoryLabels, categoryOrder, combine, combineOp, wantValueLabels } from "../bands.js";
 import { colorsForCategories } from "../colormap.js";
@@ -61,9 +62,13 @@ export const ntBulletChartDef: ChartTemplateDef = {
       const rows = byCat.get(k) ?? [];
       const vals = rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite);
       const v = vals.length ? combine(vals, op) : 0;
-      const goals = goalField ? rows.map((r) => Number(r[goalField])).filter(Number.isFinite) : [];
+      const goals = goalField ? rows.filter((r) => r[goalField] != null).map((r) => Number(r[goalField])).filter(Number.isFinite) : [];
       const g = goals.length ? combine(goals, op) : NaN;
-      return { key: k, value: v, goal: g, row: rows[0] };
+      const mark = categoryMark(ctx.mark, rows, catCS.field, {
+        [valCS.field]: v,
+        ...(goalField && Number.isFinite(g) ? { [goalField]: g } : {}),
+      });
+      return { key: k, value: v, goal: g, row: rows[0], mark };
     });
 
     const refs: NtReference[] = [];
@@ -92,7 +97,7 @@ export const ntBulletChartDef: ChartTemplateDef = {
           return {
             x: e.key,
             y: match ? e.value : 0,
-            ...(match && e.row ? { mark: ctx.mark(e.row) } : {}),
+            ...(match && e.mark ? { mark: e.mark } : {}),
           };
         }),
       }));
@@ -108,7 +113,7 @@ export const ntBulletChartDef: ChartTemplateDef = {
             color: STATUS_MET,
             values: entries.map((e) => {
               const met = !Number.isFinite(e.goal) || e.value >= e.goal;
-              return { x: e.key, y: met ? e.value : 0, ...(met && e.row ? { mark: ctx.mark(e.row) } : {}) };
+              return { x: e.key, y: met ? e.value : 0, ...(met && e.mark ? { mark: e.mark } : {}) };
             }),
           },
           {
@@ -116,7 +121,7 @@ export const ntBulletChartDef: ChartTemplateDef = {
             color: STATUS_BELOW,
             values: entries.map((e) => {
               const below = Number.isFinite(e.goal) && e.value < e.goal;
-              return { x: e.key, y: below ? e.value : 0, ...(below && e.row ? { mark: ctx.mark(e.row) } : {}) };
+              return { x: e.key, y: below ? e.value : 0, ...(below && e.mark ? { mark: e.mark } : {}) };
             }),
           },
         ];
@@ -124,13 +129,13 @@ export const ntBulletChartDef: ChartTemplateDef = {
         series = [{
           name: hasBelow ? "Below target" : valCS.field,
           color: hasBelow ? STATUS_BELOW : STATUS_MET,
-          values: entries.map((e) => ({ x: e.key, y: e.value, ...(e.row ? { mark: ctx.mark(e.row) } : {}) })),
+          values: entries.map((e) => ({ x: e.key, y: e.value, ...(e.mark ? { mark: e.mark } : {}) })),
         }];
       }
     } else {
       series = [{
         name: valCS.field,
-        values: entries.map((e) => ({ x: e.key, y: e.value, ...(e.row ? { mark: ctx.mark(e.row) } : {}) })),
+        values: entries.map((e) => ({ x: e.key, y: e.value, ...(e.mark ? { mark: e.mark } : {}) })),
       }];
     }
 

@@ -1,0 +1,56 @@
+{
+  "data": {
+    "values": [
+      {
+        "step": "Revenue",
+        "amount": 1000,
+        "kind": "start"
+      },
+      {
+        "step": "COGS",
+        "amount": -400,
+        "kind": "delta"
+      },
+      {
+        "step": "R&D",
+        "amount": -180,
+        "kind": "delta"
+      },
+      {
+        "step": "Sales",
+        "amount": -170,
+        "kind": "delta"
+      },
+      {
+        "step": "Tax",
+        "amount": -80,
+        "kind": "delta"
+      },
+      {
+        "step": "Net Income",
+        "amount": 0,
+        "kind": "end"
+      }
+    ]
+  },
+  "semantic_types": {
+    "step": "Category",
+    "amount": {
+      "semanticType": "Price",
+      "unit": "USD"
+    }
+  },
+  "chart_spec": {
+    "chartType": "Waterfall Chart",
+    "title": "Quarterly P&L bridge ($k)",
+    "encodings": {
+      "x": {
+        "field": "step"
+      },
+      "y": {
+        "field": "amount"
+      },
+      "color": "kind"
+    }
+  }
+}

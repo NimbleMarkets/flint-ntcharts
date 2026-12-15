@@ -1,0 +1,66 @@
+{
+  "data": {
+    "values": [
+      {
+        "task": "Requirements",
+        "start": "2026-01-05",
+        "end": "2026-01-26",
+        "phase": "Plan"
+      },
+      {
+        "task": "Design",
+        "start": "2026-01-19",
+        "end": "2026-02-16",
+        "phase": "Plan"
+      },
+      {
+        "task": "Backend",
+        "start": "2026-02-09",
+        "end": "2026-04-06",
+        "phase": "Build"
+      },
+      {
+        "task": "Frontend",
+        "start": "2026-02-23",
+        "end": "2026-04-20",
+        "phase": "Build"
+      },
+      {
+        "task": "QA & Beta",
+        "start": "2026-04-13",
+        "end": "2026-05-18",
+        "phase": "Verify"
+      },
+      {
+        "task": "Launch",
+        "start": "2026-05-18",
+        "end": "2026-06-01",
+        "phase": "Release"
+      }
+    ]
+  },
+  "semantic_types": {
+    "task": "Category",
+    "start": "Date",
+    "end": "Date",
+    "phase": "Category"
+  },
+  "chart_spec": {
+    "chartType": "Gantt Chart",
+    "title": "Platform release schedule",
+    "encodings": {
+      "y": {
+        "field": "task"
+      },
+      "x": {
+        "field": "start"
+      },
+      "x2": {
+        "field": "end"
+      },
+      "color": {
+        "field": "phase"
+      }
+    }
+  }
+}

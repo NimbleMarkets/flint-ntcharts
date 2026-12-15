@@ -282,7 +282,7 @@ func buildGallery(ctx context.Context, runner *compile.Runner, sections []inputS
 			} else if res.ECharts == nil {
 				oc.RasterErr = "compiler returned no ECharts option"
 			} else {
-				img, ierr := raster.Render(res.ECharts, 640, 360)
+				img, ierr := raster.RenderFlint(raw, res.ECharts, 640, 360)
 				if ierr != nil {
 					msg := ierr.Error()
 					if strings.HasPrefix(msg, "raster:") {

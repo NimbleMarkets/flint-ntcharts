@@ -1,3 +1,4 @@
+import { categoryMark } from "../marks.js";
 import type { ChartTemplateDef } from "flint-chart/core";
 import { categoryKey, categoryLabels, combine, combineOp } from "../bands.js";
 import { colorsForCategories } from "../colormap.js";
@@ -42,10 +43,10 @@ export const ntBarTableDef: ChartTemplateDef = {
       byCat.get(k)!.push(row);
     }
 
-    let entries: { key: string; value: number; row?: Record<string, unknown> }[] = [...byCat.entries()].map(([key, rows]) => {
+    let entries: { key: string; value: number; rows?: Record<string, unknown>[] }[] = [...byCat.entries()].map(([key, rows]) => {
       const nums = rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite);
       const value = nums.length ? combine(nums, op) : 0;
-      return { key, value, row: rows[0] };
+      return { key, value, rows };
     });
 
     const asc = ctx.encodings?.[catAxis]?.sortOrder === "ascending";
@@ -53,11 +54,14 @@ export const ntBarTableDef: ChartTemplateDef = {
 
     const heightCap = Math.max(2, Math.floor((emit.height + 1) / 2));
     const propMax = Number(ctx.chartProperties?.maxRows);
-    const maxRows = Number.isFinite(propMax) && propMax >= 2 ? Math.min(propMax, heightCap) : Math.min(12, heightCap);
+    const maxRows = Number.isFinite(propMax) && propMax >= 2 ? Math.min(Math.floor(propMax), heightCap) : Math.min(12, heightCap);
 
     const additive = op === "sum" || op === "count";
     const singleSign = entries.every((e) => e.value >= 0) || entries.every((e) => e.value <= 0);
     const rollup = ctx.chartProperties?.othersRollup !== false;
+
+    const totalAll = entries.reduce((s, e) => s + e.value, 0);
+    const showShare = (ctx.chartProperties?.showShare ?? ctx.chartProperties?.showPercent) !== false && additive && entries.every((e) => e.value >= 0) && totalAll > 0;
 
     if (entries.length > maxRows) {
       if (rollup && additive && singleSign && maxRows >= 2) {
@@ -68,7 +72,7 @@ export const ntBarTableDef: ChartTemplateDef = {
         while (head.some((e) => e.key === othersLabel)) {
           othersLabel += "…";
         }
-        entries = [...head, { key: othersLabel, value: otherSum, row: undefined }];
+        entries = [...head, { key: othersLabel, value: otherSum }];
       } else {
         const total = entries.length;
         const omitted = total - maxRows;
@@ -83,9 +87,12 @@ export const ntBarTableDef: ChartTemplateDef = {
       }
     }
 
+    // Resolve only the visible rows. The synthetic tail has no source mark.
+    const bars = entries.map(({ key, value, rows }) => ({
+      key, value, row: rows?.[0],
+      mark: rows && categoryMark(ctx.mark, rows, catCS.field, { [valCS.field]: value }),
+    }));
     const keys = entries.map((e) => e.key);
-    const totalAll = entries.reduce((s, e) => s + e.value, 0);
-    const showShare = ctx.chartProperties?.showShare !== false && additive && entries.every((e) => e.value >= 0) && totalAll > 0;
     const baseLabels = categoryLabels(keys);
     const tickLabels = showShare
       ? entries.map((e, i) => {
@@ -102,7 +109,7 @@ export const ntBarTableDef: ChartTemplateDef = {
 
     if (colorCS) {
       const groups: string[] = [];
-      for (const e of entries) {
+      for (const e of bars) {
         const g = e.row ? String(e.row[colorCS.field] ?? "Others") : "Others";
         if (!groups.includes(g)) groups.push(g);
       }
@@ -110,13 +117,13 @@ export const ntBarTableDef: ChartTemplateDef = {
       series = groups.map((g, gi) => ({
         name: g,
         color: palette[gi % palette.length],
-        values: entries.map((e) => {
+        values: bars.map((e) => {
           const grp = e.row ? String(e.row[colorCS.field] ?? "Others") : "Others";
           const match = grp === g;
           return {
             x: e.key,
             y: match ? e.value : 0,
-            ...(match && e.row ? { mark: ctx.mark(e.row) } : {}),
+            ...(match && e.mark ? { mark: e.mark } : {}),
           };
         }),
       }));
@@ -124,10 +131,10 @@ export const ntBarTableDef: ChartTemplateDef = {
     } else {
       series = [{
         name: valCS.field,
-        values: entries.map((e) => ({
+        values: bars.map((e) => ({
           x: e.key,
           y: e.value,
-          ...(e.row ? { mark: ctx.mark(e.row) } : {}),
+          ...(e.mark ? { mark: e.mark } : {}),
         })),
       }];
     }

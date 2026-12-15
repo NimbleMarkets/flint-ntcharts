@@ -40,6 +40,10 @@ export const ntGanttChartDef: ChartTemplateDef = {
       (sampleStarts.length > 0 &&
         sampleStarts.every((v) => typeof v === "string" && Number.isNaN(Number(v)) && Number.isFinite(toMs(v))));
 
+    if (looksTemporal && !endCS) {
+      throw new Error("A temporal Gantt Chart needs an end date (x2).");
+    }
+
     interface TaskItem {
       task: string;
       start: number;
@@ -57,9 +61,8 @@ export const ntGanttChartDef: ChartTemplateDef = {
       if (row[taskCS.field] == null) return;
       const task = String(row[taskCS.field]);
       const s = parseEndpoint(row[startCS.field], looksTemporal);
-      const e = endCS ? parseEndpoint(row[endCS.field], looksTemporal) : looksTemporal ? NaN : s;
       const start = endCS ? s : 0;
-      const end = endCS ? e : s;
+      const end = endCS ? parseEndpoint(row[endCS.field], looksTemporal) : s;
       if (!Number.isFinite(start) || !Number.isFinite(end)) {
         dropped++;
         return;

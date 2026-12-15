@@ -6,12 +6,15 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
 	_ "embed"
 	"fmt"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
 //go:embed index.html.tmpl
@@ -40,6 +43,16 @@ func main() {
 		}
 		dst := filepath.Join(out, "ntshim", "flintchart", "flintchart-shim.js")
 		if err := os.WriteFile(dst, data, 0o644); err != nil {
+			log.Fatal(err)
+		}
+		// The vendored provenance describes the bundle we just replaced.
+		hash := fmt.Sprintf("sha256: %x", sha256.Sum256(data))
+		sidecar := strings.TrimSuffix(override, filepath.Ext(override)) + ".PROVENANCE.txt"
+		info, err := os.ReadFile(sidecar)
+		if err != nil || !bytes.Contains(info, []byte(hash)) {
+			info = []byte("source: local override\n" + hash + "\n")
+		}
+		if err := os.WriteFile(filepath.Join(filepath.Dir(dst), "PROVENANCE.txt"), info, 0o644); err != nil {
 			log.Fatal(err)
 		}
 		fmt.Println("using", override, "for the flintchart shim")

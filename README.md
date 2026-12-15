@@ -378,8 +378,16 @@ module, so there is no sibling checkout to arrange.
 To develop against an unreleased `ntcharts`, add a local override without touching `go.mod`:
 
 ```sh
-go work init . ../ntcharts      # go.work is gitignored
+go work init . ../ntcharts
+(cd demo && GOWORK=off go work init . ../../ntcharts)
+task build
+task site-smoke-dev
 ```
+
+Both workspace files are ignored. Keep the demo in its own workspace so its
+browser-only clipboard replacement stays out of native builds. When a workspace
+already exists, use `go work use` in its directory to add the sibling checkout.
+Run `task site-serve-dev` to serve the demo with this checkout’s compiler.
 
 The ntcharts dual-Y-axis support can be exercised with native spec inputs:
 
@@ -510,10 +518,13 @@ multi-period Slope Charts, and range/rank chart types. Bumping it is a deliberat
 - Grouped Bar Chart (one coloured bar per group, an empty bar between categories; lanes follow flint's
   `dodge` plan; a grouping with more than 10 values is combined, `too-many-groups`)
 - Pyramid Chart (two groups back to back on a symmetric axis; the sides are named in a `pyramid-sides` warning)
-- Bullet Chart (horizontal measure bars with per-category `┃` target markers from `goal`/`target` encodings or `annotate-reference` updates)
-- Bar Table (horizontal ranked bars with pre-overflow top-N + `"Others"` rollup and `(XX%)` share labels)
-- Waterfall Chart (floating cumulative bridge bars from `y0` to `y`, coloured by rise, fall, and total/subtotal steps)
-- Gantt Chart (horizontal floating time or numeric interval bars per task, coloured by phase/group in top-to-bottom task order)
+- Bullet Chart (horizontal measure bars with per-category `┃` target markers from `goal` or its alias `target`. Named `annotate-reference` updates with `value: {x: 200}` add a chart-wide rule)
+- Bar Table (horizontal ranked bars with pre-overflow top-N + `"Others"` rollup and `(XX%)` share labels. With `othersRollup: false`, shares still use the full total. Set `showShare: false` or `showPercent: false` to hide them.)
+- Waterfall Chart (floating cumulative bridge bars from `y0` to `y`, coloured by rise, fall, and total/subtotal steps.
+  Bind step types through `color` or use a `type` column. `start` and `absolute` reset the balance,
+  `delta` adds to it, and `subtotal` and `end` display it. A nonzero `total` sets the balance and a zero
+  `total` displays it. Without types, `totals` overrides automatic first/last detection.)
+- Gantt Chart (horizontal floating time or numeric interval bars per task, coloured by phase/group in top-to-bottom task order. Dates require `x2`. A single numeric `x` is a duration from zero.)
 - Boxplot (5-number summary whiskers, IQR box, and median tick computed per group)
 - Ranged Dot Plot (native dumbbell spans `○───•` per category connecting paired endpoints)
 - Line Chart (the measure along y; fitted numeric X bounds when data sits far from zero)
@@ -522,7 +533,7 @@ multi-period Slope Charts, and range/rank chart types. Bumping it is a deliberat
 - Scatter Plot (a categorical y beside a measured x is drawn transposed, `axes-transposed`;
   dates along x are drawn on a time axis)
 - Strip Plot (aligned points; jitter omitted)
-- Heatmap (continuous ramps or stepped class chips when `bins` / skewed diverging breaks apply)
+- Heatmap (continuous ramps or stepped class chips with `bins` from 2 to 256. Use `bins: 0` to disable automatic breaks on skewed diverging data.)
 - Calendar Heatmap (week columns by weekday rows, Monday first; values on a day are summed, or rows counted with no `color`)
 - Candlestick Chart (one instrument; a faceted request is declined)
 - Combo Chart (categorical bars plus a right-axis line)

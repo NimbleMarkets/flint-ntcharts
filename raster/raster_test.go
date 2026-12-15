@@ -372,3 +372,15 @@ func TestSanitizeKeepsABottomLegendAtTheBottom(t *testing.T) {
 		t.Fatal("a title over a bottom legend keeps its place")
 	}
 }
+
+func TestRejectMisleadingRaster(t *testing.T) {
+	bump := []byte(`{"chart_spec":{"chartType":"Bump Chart"}}`)
+	line := []byte(`{"xAxis":{"type":"time"},"yAxis":{"type":"value"},"series":[{"type":"line","data":[[1,2],[2,1]]}]}`)
+	if _, err := RenderFlint(bump, line, 640, 360); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("bump: %v", err)
+	}
+	gantt := []byte(`{"yAxis":{"type":"category"},"series":[{"type":"bar","stack":"gantt","data":[1704067200000]}]}`)
+	if _, err := Render(gantt, 640, 360); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("gantt: %v", err)
+	}
+}

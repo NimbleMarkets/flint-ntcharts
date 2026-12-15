@@ -1,0 +1,83 @@
+{
+  "type": "bar",
+  "width": 64,
+  "height": 20,
+  "data": {
+    "series": [
+      {
+        "name": "latency",
+        "values": [
+          {
+            "x": "us-east",
+            "low": 18,
+            "y0": 23,
+            "mid": 25,
+            "y": 31.5,
+            "high": 41,
+            "mark": {
+              "id": "box/latency/us-east",
+              "fields": {
+                "region": "us-east",
+                "median": 25,
+                "q1": 23,
+                "q3": 31.5
+              }
+            }
+          },
+          {
+            "x": "eu-west",
+            "low": 32,
+            "y0": 40,
+            "mid": 44,
+            "y": 52,
+            "high": 64,
+            "mark": {
+              "id": "box/latency/eu-west",
+              "fields": {
+                "region": "eu-west",
+                "median": 44,
+                "q1": 40,
+                "q3": 52
+              }
+            }
+          },
+          {
+            "x": "ap-south",
+            "low": 48,
+            "y0": 59,
+            "mid": 68,
+            "y": 79.5,
+            "high": 96,
+            "mark": {
+              "id": "box/latency/ap-south",
+              "fields": {
+                "region": "ap-south",
+                "median": 68,
+                "q1": 59,
+                "q3": 79.5
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "title": "API response latency by region (ms)",
+  "x_axis": {
+    "type": "category",
+    "labels": [
+      "us-east",
+      "eu-west",
+      "ap-south"
+    ],
+    "title": "region"
+  },
+  "y_axis": {
+    "title": "latency"
+  },
+  "options": {
+    "nice_ticks": true
+  },
+  "_width": 64,
+  "_height": 20
+}

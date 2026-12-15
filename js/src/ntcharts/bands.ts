@@ -73,6 +73,9 @@ export function categoryOrder(
  * rows (`resolvePivotAggregate`).
  */
 export function combineOp(valCS: ChannelSemantics, aggregate: string | undefined): "sum" | "average" | "count" {
+  // applyAggregationShim has already counted the rows in each group.
+  // A second pivot must add those counts, even for a single group.
+  if (aggregate === "count") return "sum";
   return resolvePivotAggregate(aggregate, valCS.aggregationDefault);
 }
 

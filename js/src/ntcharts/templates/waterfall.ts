@@ -1,3 +1,4 @@
+import { categoryMark } from "../marks.js";
 import type { ChartTemplateDef } from "flint-chart/core";
 import { detectBandedAxisFromSemantics } from "flint-chart/core";
 import { categoryKey, categoryLabels, categoryOrder, combine, combineOp, bandTicks } from "../bands.js";
@@ -8,8 +9,8 @@ import type { NtInstantiateContext } from "../assemble.js";
 import type { NtDataPoint, NtSeries } from "../types.js";
 
 const discrete = (t: string | undefined) => t === "nominal" || t === "ordinal";
-const TOTAL_PATTERN = /^(total|subtotal|grand\s*total|net|balance|ending|closing)$/i;
-const START_PATTERN = /^(start|starting|opening|initial|begin|beginning)$/i;
+const TOTAL_PATTERN = /^(total|grand\s*total|net|balance|ending|closing)$/i;
+const START_PATTERN = /^(absolute|start|starting|opening|initial|begin|beginning)$/i;
 
 function waterfallLastReconciles(values: number[]): boolean {
   if (values.length < 2) return false;
@@ -86,6 +87,13 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
       return nums.length ? combine(nums, op) : 0;
     });
 
+    // Flint binds step types through color. Also accept a dedicated type field.
+    const typeField = ctx.encodings.type?.field ??
+      [colorCS?.field, "type", "Type"].find((field) => field && table.some((row) => {
+        const tag = String(row[field] ?? "").trim();
+        return START_PATTERN.test(tag) || TOTAL_PATTERN.test(tag) || /^(delta|end|subtotal)$/i.test(tag);
+      }));
+    const groupByColor = colorCS && typeField !== colorCS.field;
     const explicitTotals = ctx.chartProperties?.totals;
     const totalsMode: "none" | "first" | "last" | "both" =
       explicitTotals === "none" || explicitTotals === "first" || explicitTotals === "last" || explicitTotals === "both"
@@ -99,30 +107,25 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
       key: string;
       y0: number;
       y: number;
-      kind: "Total" | "Increase" | "Decrease";
       group: string;
-      row?: Record<string, unknown>;
+      mark?: NtDataPoint["mark"];
     }[] = [];
 
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
       const v = rawValues[i];
-      const rep = (rowsByCat.get(k) ?? [])[0];
-      const colorTag = colorCS && rep ? String(rep[colorCS.field] ?? "") : "";
-      const namedTotal = TOTAL_PATTERN.test(colorTag) || START_PATTERN.test(colorTag);
-      const isFirstTotal = i === 0 && (totalsMode === "first" || totalsMode === "both");
-      const isLastTotal = i === keys.length - 1 && keys.length > 1 && (totalsMode === "last" || totalsMode === "both");
+      const rows = rowsByCat.get(k) ?? [];
+      const tag = typeField ? String(rows[0]?.[typeField] ?? "").trim().toLowerCase() : "";
+      const first = !typeField && i === 0 && (totalsMode === "first" || totalsMode === "both");
+      const last = !typeField && i === ordered.length - 1 && i > 0 && (totalsMode === "last" || totalsMode === "both");
+      const restate = last || tag === "end" || tag === "subtotal" || (TOTAL_PATTERN.test(tag) && v === 0);
 
       let y0: number;
       let y: number;
       let kind: "Total" | "Increase" | "Decrease";
-      if (namedTotal || isFirstTotal || isLastTotal) {
+      if (first || restate || TOTAL_PATTERN.test(tag) || START_PATTERN.test(tag)) {
         y0 = 0;
-        if (i > 0 && TOTAL_PATTERN.test(colorTag) && v === 0) {
-          y = running;
-        } else {
-          y = v;
-        }
+        y = restate ? running : v;
         running = y;
         kind = "Total";
       } else {
@@ -135,9 +138,8 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
         key: k,
         y0,
         y,
-        kind,
-        group: colorCS && colorTag ? colorTag : kind,
-        row: rep,
+        group: groupByColor ? String(rows[0]?.[colorCS.field] ?? kind) : kind,
+        mark: categoryMark(ctx.mark, rows, catCS.field, { [valCS.field]: v }),
       });
     }
 
@@ -158,11 +160,11 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
         x: st.key,
         y0: st.y0,
         y: st.y,
-        ...(st.row ? { mark: ctx.mark(st.row) } : {}),
+        ...(st.mark ? { mark: st.mark } : {}),
       });
     }
 
-    const palette = colorCS
+    const palette = colorCS && (groupByColor || ctx.encodings.color?.scheme)
       ? colorsForCategories(groupOrder, colorCS, ctx.encodings?.color)
       : groupOrder.map((g) => defaultColors[g] ?? "#4e79a7");
 

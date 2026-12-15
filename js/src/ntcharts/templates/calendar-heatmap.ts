@@ -1,5 +1,5 @@
 import type { ChartTemplateDef } from "flint-chart/core";
-import { gradientForScheme } from "../colormap.js";
+import { gradientForChannel } from "../colormap.js";
 import { calendarGrid, WEEKDAYS } from "../calendar.js";
 import { toMs } from "../temporal.js";
 import type { NtInstantiateContext } from "../assemble.js";
@@ -37,6 +37,7 @@ export const ntCalendarHeatmapDef: ChartTemplateDef = {
     emit.data.series = [];
     emit.x_axis = { ...emit.x_axis, type: "category", labels: grid.labels, title: dateField };
     emit.y_axis = { ...emit.y_axis, labels: WEEKDAYS };
-    emit.theme = { ...emit.theme, gradient: gradientForScheme(cs.color?.colorScheme?.scheme) };
+    const zs = grid.cells.map((c) => c.z);
+    emit.theme = { ...emit.theme, gradient: gradientForChannel(cs.color, ctx.encodings?.color, zs) };
   },
 };

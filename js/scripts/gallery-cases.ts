@@ -85,6 +85,8 @@ const CURATED: { id: string; title: string; desc: string; specs: string[] }[] = 
       "Sparkline #7",
       "ECDF Plot #1",
       "Slope Chart #0",
+      "Slope Chart #10",
+      "Slope Chart #11",
     ],
   },
   {

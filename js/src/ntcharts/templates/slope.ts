@@ -14,7 +14,7 @@ export const ntSlopeChartDef: ChartTemplateDef = {
     const ctx = rawCtx as NtInstantiateContext;
     const x = ctx.channelSemantics.x;
     const labels = [...new Set(ctx.table.filter(r => r[x.field] != null).map(r => String(r[x.field])))];
-    if (labels.length !== 2) throw new Error("Slope Chart requires exactly two periods");
+    if (labels.length < 2) throw new Error("Slope Chart requires at least two periods");
     if (!x.ordinalSortOrder?.length) {
       if (labels.every(v => v.trim() && Number.isFinite(Number(v)))) labels.sort((a,b) => Number(a)-Number(b));
       else if (labels.every(v => Number.isFinite(Date.parse(v)))) labels.sort((a,b) => Date.parse(a)-Date.parse(b));

@@ -1,6 +1,6 @@
 import type { ChartTemplateDef } from "flint-chart/core";
 import { detectBandedAxisFromSemantics } from "flint-chart/core";
-import { gradientForScheme } from "../colormap.js";
+import { gradientForChannel } from "../colormap.js";
 import type { NtInstantiateContext } from "../assemble.js";
 
 export const ntHeatmapDef: ChartTemplateDef = {
@@ -36,18 +36,17 @@ export const ntHeatmapDef: ChartTemplateDef = {
     const yi = new Map(yLabels.map((l, i) => [l, i]));
 
     const zField = cs.color!.field;
-    emit.heat = {
-      cells: table.map((row) => ({
-        mark: ctx.mark(row),
-        x: xi.get(String(row[cs.x!.field]))!,
-        y: yi.get(String(row[cs.y!.field]))!,
-        z: Number(row[zField]),
-      })),
-    };
+    const cells = table.map((row) => ({
+      mark: ctx.mark(row),
+      x: xi.get(String(row[cs.x!.field]))!,
+      y: yi.get(String(row[cs.y!.field]))!,
+      z: Number(row[zField]),
+    }));
+    emit.heat = { cells };
     emit.data.series = [];
     emit.x_axis = { ...emit.x_axis, type: "category", labels: xLabels, title: cs.x?.field };
     emit.y_axis = { ...emit.y_axis, labels: yLabels, title: cs.y?.field };
-    const scheme = cs.color?.colorScheme;
-    emit.theme = { ...emit.theme, gradient: gradientForScheme(scheme?.scheme) };
+    const zs = cells.map((c) => c.z);
+    emit.theme = { ...emit.theme, gradient: gradientForChannel(cs.color, ctx.encodings?.color, zs) };
   },
 };

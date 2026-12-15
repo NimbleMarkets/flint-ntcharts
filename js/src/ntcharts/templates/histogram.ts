@@ -1,6 +1,6 @@
 import type { ChartTemplateDef } from "flint-chart/core";
 import { makeCartesianPivot } from "flint-chart/core";
-import { paletteForScheme } from "../colormap.js";
+import { colorsForCategories } from "../colormap.js";
 import { binValues } from "../bins.js";
 import { bandTicks, wantValueLabels } from "../bands.js";
 import { barSlots } from "../ticks.js";
@@ -76,7 +76,7 @@ export const ntHistogramDef: ChartTemplateDef = {
 
     const groups: string[] = [];
     for (const r of rows) if (!groups.includes(r.g)) groups.push(r.g);
-    const palette = paletteForScheme(cs.color?.colorScheme?.scheme);
+    const palette = colorsForCategories(groups, cs.color, ctx.encodings?.color);
     emit.data.series = groups.map((g, gi) => {
       const mine = rows.filter((r) => r.g === g).map((r) => r.v);
       // reuse the shared edges so every series lines up with the labels

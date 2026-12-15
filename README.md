@@ -195,10 +195,10 @@ committed wasm matches a given `js/` checkout without rebuilding it:
 
 ```
 javy: javy 9.1.0
-flint-chart: 1.1.0
-bundle-sha256: 84f79bf24c978a84e668c8375ea8c09b8e243c224e82d42a613dc947215cddf1
-bundle-bytes: 1136977
-wasm-sha256: 83b9064997b8a1c52b38c51248333e961afc123027cc625edbbcc44afe5ee7a0
+flint-chart: 1.2.1
+bundle-sha256: f3ba8eb7f2d326d6f5ccc890dbe6d5d6cbe5eddf75e092830bba49e4c230ee97
+bundle-bytes: 1201940
+wasm-sha256: 9bc16830e5ad90161b7a877532b193cb54bb888bde924e9fa9c1e3f7b90447a3
 ```
 
 (The values above are a snapshot; the committed file is authoritative.) The bundle is small
@@ -206,7 +206,7 @@ because everything imports from the `flint-chart/core` subpath rather than the p
 the root barrel drags in the Vega-Lite, ECharts, Plotly and Excel backends plus the theme
 presets, which quadruples the bundle (about 1 MB at 0.5.1) for code the terminal backend never
 calls. (The bundle does carry flint's ECharts backend, `flint-chart/echarts`, for the raster
-renderer; at 1.1.0 that is most of its size.)
+renderer; at 1.2.1 that is most of its size.)
 
 `bundle-sha256` is also re-derived and checked in CI (see "Continuous Integration" below): the
 `Wasm provenance check` step rebuilds the esbuild bundle (but not the wasm module itself, no
@@ -455,7 +455,7 @@ go run ./cmd/flint-tui testdata/fixtures-terminal/strip.json
 go run ./cmd/flint-tui testdata/fixtures-terminal/strip-dense.json
 ```
 
-Slope Chart treats exactly two periods as categories, orders numeric/date periods
+Slope Chart treats two or more periods as categories, orders numeric/date periods
 naturally, groups by color or detail, and fits the Y range by default. Endpoint
 value labels are omitted with a warning unless `showText: false` is requested.
 The dense Strip example has 120 observations across three groups, overlapping
@@ -479,7 +479,7 @@ hands off to a per-chart-type template (`js/src/ntcharts/templates/`) that fills
 `NtSpec` fields (`type`, `data.series`, `x_axis`, `y_axis`, `heat`, `options`, `theme`).
 `chart_spec.title` and `chart_spec.subtitle` pass through to `NtSpec.title` / `subtitle`.
 
-The pinned `flint-chart` version is exact (`1.1.0` in `js/package.json`), not a caret range,
+The pinned `flint-chart` version is exact (`1.2.1` in `js/package.json`), not a caret range,
 because upstream behaviour moves between minors without a type change: 0.5.1 renamed the
 categorical scheme for name-like fields (`set2` → `tableau10`), introduced the `blueorange`
 diverging scheme, and changed overflow truncation from "top N by value" to "first N in sort
@@ -487,7 +487,9 @@ order"; 1.1 gives `Number` measures no additivity (several rows on one category 
 rather than sum, `resolvePivotAggregate`), lays bars on dates out as bands the way its
 Chart.js backend does (`detectBandedAxisForceDiscrete`), draws a bar request on two
 categorical axes as a count heatmap, and emits fractional font sizes in compact ECharts
-charts. Bumping it is a deliberate step: update the pin, run the suite, review what the
+charts; 1.2 adds cyclic color schemes (`horizon`, `wheel`, `romao`, `twilight`,
+`twilightshifted`), bound category colors, lopsided diverging ramps, and multi-period Slope
+Charts. Bumping it is a deliberate step: update the pin, run the suite, review what the
 [upstream corpus](#running-the-typescript-test-suite) says changed, regenerate goldens, then
 `make wasm`.
 

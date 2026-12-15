@@ -1,7 +1,7 @@
 import type { ChartTemplateDef } from "flint-chart/core";
 import { detectBandedAxisForceDiscrete, makeCartesianPivot, makeSortAction, planBandDodge, resolveDodge } from "flint-chart/core";
 import { ntBarChartDef } from "./bar.js";
-import { paletteForScheme } from "../colormap.js";
+import { colorsForCategories } from "../colormap.js";
 import { bandTicks, categoryKey, categoryLabels, categoryOrder, combine, combineOp, wantValueLabels } from "../bands.js";
 import { groupMark } from "../marks.js";
 import { barSlots } from "../ticks.js";
@@ -146,7 +146,8 @@ export const ntGroupedBarChartDef: ChartTemplateDef = {
       }
     }
 
-    const palette = paletteForScheme(groupCS.type === "quantitative" ? undefined : groupCS.colorScheme?.scheme);
+    const groupEnc = encodings.group?.field === groupCS.field ? encodings.group : encodings.color;
+    const palette = colorsForCategories(groups, groupCS.type === "quantitative" ? undefined : groupCS, groupEnc);
     emit.type = "bar";
     emit.options = { ...emit.options, stacked: true, show_legend: true, ...(horizontal ? { orientation: "horizontal" } : {}) };
     emit.x_axis = { ...emit.x_axis, type: "category", labels, title: catCS.field, ...(tickLabels ? { tick_labels: tickLabels } : {}) };

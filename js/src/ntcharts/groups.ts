@@ -1,4 +1,4 @@
-import { paletteForScheme } from "./colormap.js";
+import { colorsForCategories, paletteForScheme } from "./colormap.js";
 import type { NtInstantiateContext } from "./assemble.js";
 
 type Row = Record<string, unknown>;
@@ -33,7 +33,9 @@ export function rowGroups(ctx: NtInstantiateContext, colorChannel: "color" | "gr
       message: `the terminal draws one plot: each ${facets.join(" and ")} is drawn on it as its own ${colorCS ? "set of series" : "series"}`,
       channel: "column", field: facets[0] } as any);
   }
-  const palette = paletteForScheme(colorCS?.colorScheme?.scheme);
+  const palette = colorCS
+    ? colorsForCategories(colorKeys, colorCS, ctx.encodings?.[colorChannel])
+    : paletteForScheme(undefined, facetKeys.length);
   const groups: RowGroup[] = [];
   for (const f of facetKeys) {
     for (const c of colorCS ? colorKeys : [""]) {

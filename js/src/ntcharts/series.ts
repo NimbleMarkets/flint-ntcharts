@@ -1,5 +1,5 @@
 import type { ChannelSemantics } from "flint-chart/core";
-import { paletteForScheme } from "./colormap.js";
+import { colorsForCategories } from "./colormap.js";
 import type { NtSeries, NtDataPoint } from "./types.js";
 
 // splitSeries groups long-form rows into ntcharts-spec Series by the color
@@ -26,7 +26,7 @@ export function splitSeries(
     if (!buckets.has(key)) { order.push(key); buckets.set(key, []); }
     buckets.get(key)!.push(pointOf(row));
   }
-  const palette = paletteForScheme(groupCS.colorScheme?.scheme);
+  const palette = colorsForCategories(order, groupCS);
   // Assign color by position in the full `order` list BEFORE filtering out
   // empty buckets: an empty preferred category (e.g. a canonical
   // ordinalSortOrder entry with zero rows in this dataset) must not shift

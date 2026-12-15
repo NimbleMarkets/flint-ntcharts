@@ -1,6 +1,6 @@
 import type { ChartTemplateDef } from "flint-chart/core";
 import { detectBandedAxisForceDiscrete, makeCartesianPivot, makeSortAction } from "flint-chart/core";
-import { paletteForScheme } from "../colormap.js";
+import { colorsForCategories } from "../colormap.js";
 import { bandTicks, categoryKey, categoryLabels, categoryOrder, combine, combineOp, wantValueLabels } from "../bands.js";
 import { groupMark } from "../marks.js";
 import { barSlots, ellipsize, tickKind } from "../ticks.js";
@@ -109,7 +109,8 @@ export const ntBarChartDef: ChartTemplateDef = {
       const bucket = cells.get(g)!;
       (bucket.get(k) ?? bucket.set(k, []).get(k)!).push(row);
     }
-    const palette = paletteForScheme(groupCS?.colorScheme?.scheme);
+    const groupEnc = encodings.color?.field === groupCS?.field ? encodings.color : encodings.group;
+    const palette = groupCS ? colorsForCategories(seriesKeys, groupCS, groupEnc) : [];
     const groupKeys = groupCS ? [catCS.field, groupCS.field] : [catCS.field];
     let combined = false;
     const series = seriesKeys.map((name, i) => {

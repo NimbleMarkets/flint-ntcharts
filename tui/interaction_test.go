@@ -535,21 +535,22 @@ func TestWasmAdversarialRegressions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Compare against an all-positive West-only render to confirm the negative East segment adds cells left of zero.
-	westOnly := []byte(`{
-		"data": {"values": [
-			{"Category":"A","Region":"East","Sales":0,"Goal":70},
-			{"Category":"A","Region":"West","Sales":90,"Goal":0}
-		]},
-		"semantic_types": {"Sales":"Amount","Goal":"Amount"},
-		"chart_spec": {"chartType":"Bullet Chart","encodings":{"y":"Category","x":"Sales","goal":"Goal","color":"Region"}}
-	}`)
-	fPos, err := RenderFrame(c, westOnly, 64, 12, FrameOptions{Interactive: true})
-	if err != nil {
-		t.Fatal(err)
+	// Verify that colored bar cells appear to the left of the zero-axis line (│) on Category A.
+	foundLeftOfZero := false
+	for _, rawLine := range strings.Split(fNeg.Text, "\n") {
+		plainLine := stripANSIForTest(rawLine)
+		if !strings.HasPrefix(plainLine, "A ") {
+			continue
+		}
+		leftPlain, rightPlain, hasZeroAxis := strings.Cut(plainLine, "│")
+		leftANSI, _, _ := strings.Cut(rawLine, "│")
+		if hasZeroAxis && strings.ContainsRune(leftPlain, '█') && strings.ContainsRune(rightPlain, '█') && strings.Contains(leftANSI, "\x1b[") {
+			foundLeftOfZero = true
+			break
+		}
 	}
-	if fNeg.Text == fPos.Text {
-		t.Fatalf("negative Bullet segment did not alter rendered output:\n%s", fNeg.Text)
+	if !foundLeftOfZero {
+		t.Fatalf("expected colored negative segment cells left of zero axis (│) on Category A:\n%s", fNeg.Text)
 	}
 
 	// 6. Explicit aggregation preserves Waterfall step types for both implicit type columns and color bindings.

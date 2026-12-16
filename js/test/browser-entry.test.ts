@@ -7,10 +7,10 @@ import "../src/entry-browser.js"; // registers the namespace on import
 const fixtureDir = fileURLToPath(new URL("../../testdata/fixtures/", import.meta.url));
 
 describe("browser entry registration", () => {
-  it("registers ntshim.flintchart (and boobaShim alias) with a working sync compile", async () => {
+  it("registers ntshim.flintchart without a legacy boobaShim alias and runs sync compile", async () => {
     const ns = (globalThis as any).ntshim?.flintchart;
     expect(ns).toBeDefined();
-    expect((globalThis as any).boobaShim?.flintchart).toBe(ns);
+    expect((globalThis as any).boobaShim).toBeUndefined();
     await ns.ready;
     const input = readFileSync(`${fixtureDir}bar-currency.json`, "utf8");
     expect(ns.compile(input)).toBe(compileToNtSpec(input)); // identical by construction

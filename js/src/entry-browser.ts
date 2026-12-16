@@ -10,14 +10,10 @@ const VERSION =
 
 // Registration contract for the Go bridge (ntshim vendors this bundle
 // standalone — no bundler, no DOM). Must use globalThis, not window, so the
-// bundle also loads in Node (vitest parity test, node-smoke.mjs). We also
-// populate globalThis.boobaShim as a transitional alias for older booba-shim
-// hosts loading a newer bundle.
+// bundle also loads in Node (vitest parity test, node-smoke.mjs).
 declare global {
   // eslint-disable-next-line no-var
   var ntshim: Record<string, unknown> | undefined;
-  // eslint-disable-next-line no-var
-  var boobaShim: Record<string, unknown> | undefined;
 }
 
 // compile is synchronous: flint compilation is pure computation. It either
@@ -31,4 +27,3 @@ const bridge = {
 };
 
 (globalThis.ntshim = globalThis.ntshim ?? {}).flintchart = bridge;
-(globalThis.boobaShim = globalThis.boobaShim ?? {}).flintchart = bridge;

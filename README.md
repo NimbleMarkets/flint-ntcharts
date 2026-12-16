@@ -1,6 +1,6 @@
 # flint-ntcharts
 
-Compiles [flint-chart](https://github.com/NimbleMarkets/flint-chart) `ChartAssemblyInput`
+Compiles [flint-chart](https://github.com/microsoft/flint-chart) `ChartAssemblyInput`
 specs into an [ntcharts](https://github.com/NimbleMarkets/ntcharts) `spec.Spec` envelope —
 the flint → ntcharts terminal-UI compile backend. The TypeScript assembly pipeline
 (`js/src/ntcharts/`) is bundled into a [Javy](https://github.com/bytecodealliance/javy)/QuickJS

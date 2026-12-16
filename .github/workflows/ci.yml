@@ -42,9 +42,10 @@ jobs:
       # compile/ decodes the envelope's spec field into ntcharts' spec.Spec and
       # speccheck/ renders every golden through the real ntcharts renderer;
       # both resolve ntcharts from the published module (go.mod requires
-      # github.com/NimbleMarkets/ntcharts/v2 >= v2.8.0: the spec
-      # package, the log-axis and heatmap support it emits, and the Kitty
-      # toggle reasons the viewers show, and native dual axes), so no sibling
-      # checkout is involved.
+      # github.com/NimbleMarkets/ntcharts/v2 >= v2.11.0: the spec
+      # package, range/floating/dumbbell/boxplot bars, reference rules,
+      # stepped heatmaps, axis reversal/pins/hiding, and interactive mark
+      # inspection across bar, line, scatter, heatmap, combo, and range models),
+      # so no sibling checkout is involved.
       - name: Go build, vet, tests
         run: go build ./... && go vet ./... && go test ./...

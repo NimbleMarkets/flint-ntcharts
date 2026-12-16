@@ -403,7 +403,7 @@ right. Edit the watched JSON or resize the terminal to test the renderer.
 `y2_axis` configures the independent right axis; a series selects it with
 `"y_axis": "right"`. The render checks cover raw specs and envelopes at three
 terminal sizes, including a narrow 44×15 window, and reject right-axis series
-without `y2_axis`. These checks run against the published ntcharts v2.9.0
+without `y2_axis`. These checks run against the published ntcharts v2.11.0
 dependency; no local workspace is required.
 
 ### Combo Chart

@@ -1,15 +1,22 @@
-import { categoryMark } from "../marks.js";
+import { categoryMark, groupMark } from "../marks.js";
 import { finiteNumber } from "../numbers.js";
 import type { ChartTemplateDef } from "flint-chart/core";
+import { resolveDisplayAggregate } from "flint-chart/core";
 import { categoryKey, categoryLabels, categoryOrder, combine, combineOp, wantValueLabels } from "../bands.js";
 import { colorsForCategories } from "../colormap.js";
 import type { NtInstantiateContext } from "../assemble.js";
-import type { NtReference, NtSeries } from "../types.js";
+import type { NtMark, NtReference, NtSeries } from "../types.js";
 
 const discrete = (t: string | undefined) => t === "nominal" || t === "ordinal";
 const STATUS_MET = "#2f855a";
 const STATUS_BELOW = "#c44e52";
 const STATUS_NEUTRAL = "#7f8c8d";
+
+interface BulletGroupSegment {
+  value: number;
+  goal: number;
+  rows: Record<string, unknown>[];
+}
 
 export const ntBulletChartDef: ChartTemplateDef = {
   chart: "Bullet Chart",
@@ -44,11 +51,34 @@ export const ntBulletChartDef: ChartTemplateDef = {
     const goalField = cs.goal?.field ?? ctx.encodings?.goal?.field;
     const valFormat = valAxis === "x" ? ctx.ntFormatX : ctx.ntFormatY;
 
-    const op = combineOp(valCS, ctx.encodings?.[valAxis]?.aggregate);
+    const rawAgg = ctx.encodings?.[valAxis]?.aggregate;
+    const op = combineOp(valCS, rawAgg);
+    const nonStackable =
+      resolveDisplayAggregate(valCS, rawAgg) === "average" ||
+      (rawAgg !== undefined && rawAgg !== "sum" && rawAgg !== "count");
+    const colorCS = cs.color && discrete(cs.color.type) ? cs.color : undefined;
+
     const validRows = table.filter((r) => r[catCS.field] != null && Number.isFinite(finiteNumber(r[valCS.field])));
-    const ordered = categoryOrder(validRows, catCS, ctx.encodings?.[catAxis], (rows) =>
-      combine(rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite), op),
-    );
+    const measureRows = (rows: Record<string, unknown>[]) => {
+      if (colorCS) {
+        const byGroup = new Map<string, Record<string, unknown>[]>();
+        for (const r of rows) {
+          const g = String(r[colorCS.field] ?? valCS.field);
+          if (!byGroup.has(g)) byGroup.set(g, []);
+          byGroup.get(g)!.push(r);
+        }
+        let sum = 0;
+        for (const gRows of byGroup.values()) {
+          const nums = gRows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
+          sum += nums.length ? combine(nums, op) : 0;
+        }
+        return sum;
+      }
+      const nums = rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
+      return nums.length ? combine(nums, op) : 0;
+    };
+
+    const ordered = categoryOrder(validRows, catCS, ctx.encodings?.[catAxis], measureRows);
     const cap = Math.max(1, Math.floor(((horizontal ? emit.height : emit.width) + 1) / 2));
     const keys = ordered.slice(0, cap);
     if (ordered.length > keys.length) {
@@ -70,6 +100,35 @@ export const ntBulletChartDef: ChartTemplateDef = {
 
     const entries = keys.map((k) => {
       const rows = byCat.get(k) ?? [];
+      const groups = new Map<string, BulletGroupSegment>();
+      if (colorCS) {
+        const byGroup = new Map<string, Record<string, unknown>[]>();
+        for (const r of rows) {
+          const g = String(r[colorCS.field] ?? valCS.field);
+          if (!byGroup.has(g)) byGroup.set(g, []);
+          byGroup.get(g)!.push(r);
+        }
+        if (nonStackable && byGroup.size > 1) {
+          throw new Error(
+            `A terminal Bullet Chart cannot combine multiple '${colorCS.field}' groups within '${k}' for non-additive measure '${valCS.field}' (${rawAgg ?? op}).`,
+          );
+        }
+        let totalVal = 0;
+        let totalGoal = 0;
+        let allHaveGoal = Boolean(goalField) && byGroup.size > 0;
+        for (const [g, gRows] of byGroup.entries()) {
+          const vals = gRows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
+          const segVal = vals.length ? combine(vals, op) : 0;
+          const goals = goalField ? gRows.map((r) => finiteNumber(r[goalField])).filter(Number.isFinite) : [];
+          const segGoal = goals.length ? combine(goals, op) : NaN;
+          groups.set(g, { value: segVal, goal: segGoal, rows: gRows });
+          totalVal += segVal;
+          if (Number.isFinite(segGoal)) totalGoal += segGoal;
+          else allHaveGoal = false;
+        }
+        return { key: k, value: totalVal, goal: allHaveGoal ? totalGoal : NaN, groups, mark: undefined as NtMark | undefined };
+      }
+
       const vals = rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
       const v = vals.length ? combine(vals, op) : 0;
       const goals = goalField ? rows.map((r) => finiteNumber(r[goalField])).filter(Number.isFinite) : [];
@@ -78,7 +137,7 @@ export const ntBulletChartDef: ChartTemplateDef = {
         [valCS.field]: v,
         ...(goalField && Number.isFinite(g) ? { [goalField]: g } : {}),
       });
-      return { key: k, value: v, goal: g, row: rows[0], mark };
+      return { key: k, value: v, goal: g, groups, mark };
     });
 
     const refs: NtReference[] = [];
@@ -88,26 +147,55 @@ export const ntBulletChartDef: ChartTemplateDef = {
       }
     }
 
-    const colorCS = cs.color && discrete(cs.color.type) ? cs.color : undefined;
     let series: NtSeries[];
     let stacked = false;
 
     if (colorCS) {
-      const groups: string[] = [];
+      const present = new Set<string>();
       for (const e of entries) {
-        const g = e.row ? String(e.row[colorCS.field] ?? valCS.field) : valCS.field;
-        if (!groups.includes(g)) groups.push(g);
+        for (const g of e.groups.keys()) present.add(g);
+      }
+      const groups: string[] = [];
+      for (const v of colorCS.ordinalSortOrder ?? []) {
+        const g = String(v);
+        if (present.has(g) && !groups.includes(g)) groups.push(g);
+      }
+      for (const e of entries) {
+        for (const g of e.groups.keys()) {
+          if (!groups.includes(g)) groups.push(g);
+        }
       }
       const palette = colorsForCategories(groups, colorCS, ctx.encodings?.color);
+      const groupKeys = colorCS.field === catCS.field ? [catCS.field] : [catCS.field, colorCS.field];
       series = groups.map((g, gi) => ({
         name: g,
         color: palette[gi % palette.length],
         values: entries.map((e) => {
-          const match = (e.row ? String(e.row[colorCS.field] ?? valCS.field) : valCS.field) === g;
+          const seg = e.groups.get(g);
+          if (!seg) return { x: e.key, y: 0 };
+          let mark: NtMark | undefined;
+          if (colorCS.field === catCS.field) {
+            mark = categoryMark(ctx.mark, seg.rows, catCS.field, {
+              [valCS.field]: seg.value,
+              ...(goalField && Number.isFinite(seg.goal) ? { [goalField]: seg.goal } : {}),
+            });
+          } else if (seg.rows.length === 1) {
+            mark = ctx.mark(seg.rows[0]);
+          } else if (seg.rows.length > 1) {
+            mark = groupMark(
+              {
+                [catCS.field]: seg.rows[0][catCS.field],
+                [colorCS.field]: seg.rows[0][colorCS.field],
+                [valCS.field]: seg.value,
+                ...(goalField && Number.isFinite(seg.goal) ? { [goalField]: seg.goal } : {}),
+              },
+              groupKeys,
+            );
+          }
           return {
             x: e.key,
-            y: match ? e.value : 0,
-            ...(match && e.mark ? { mark: e.mark } : {}),
+            y: seg.value,
+            ...(mark ? { mark } : {}),
           };
         }),
       }));

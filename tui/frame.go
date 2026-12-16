@@ -423,12 +423,27 @@ func legendRows(s spec.Spec, w int) []string {
 			continue
 		}
 		if len(series) == 1 && len(ser.Values) > 0 && w >= 9 {
-			p := ser.Values[0]
 			from, to, paired := strings.Cut(ser.Name, " → ")
-			if paired && p.StartSymbol != "" && p.EndSymbol != "" {
-				half := max(1, (w-7)/2)
-				entries = append(entries, p.StartSymbol+" "+ansi.Truncate(from, half, "…")+" → "+p.EndSymbol+" "+ansi.Truncate(to, half, "…"))
-				continue
+			if paired {
+				var startSym, endSym string
+				hasEndpoints := false
+				for _, vp := range ser.Values {
+					if vp.StartSymbol != "" && vp.EndSymbol != "" {
+						hasEndpoints = true
+						if vp.StartSymbol != vp.EndSymbol {
+							startSym, endSym = vp.StartSymbol, vp.EndSymbol
+							break
+						}
+					}
+				}
+				if startSym == "" && hasEndpoints {
+					startSym, endSym = "○", "•"
+				}
+				if startSym != "" && endSym != "" {
+					half := max(1, (w-7)/2)
+					entries = append(entries, startSym+" "+ansi.Truncate(from, half, "…")+" → "+endSym+" "+ansi.Truncate(to, half, "…"))
+					continue
+				}
 			}
 		}
 		mark := "■"

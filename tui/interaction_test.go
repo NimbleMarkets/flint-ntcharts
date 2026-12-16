@@ -394,6 +394,128 @@ func TestWasmPrePushRegressions(t *testing.T) {
 	}
 }
 
+func TestWasmAdversarialRegressions(t *testing.T) {
+	c, err := compile.New(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(context.Background())
+
+	// 1. Bullet Chart mixed-color categories preserve per-group stacked contributions and combined goal.
+	mixedBullet := []byte(`{
+		"data": {"values": [
+			{"Category":"A","Region":"East","Sales":10,"Goal":5},
+			{"Category":"A","Region":"West","Sales":90,"Goal":50},
+			{"Category":"B","Region":"West","Sales":15,"Goal":12}
+		]},
+		"semantic_types": {"Sales":"Amount","Goal":"Amount"},
+		"chart_spec": {"chartType":"Bullet Chart","encodings":{"y":"Category","x":"Sales","goal":"Goal","color":"Region"}}
+	}`)
+	sb, _, err := c.Compile(context.Background(), mixedBullet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sb.Data.Series) != 2 || !sb.Options.Stacked {
+		t.Fatalf("expected 2 stacked color series in Bullet Chart, got %+v (stacked=%v)", sb.Data.Series, sb.Options.Stacked)
+	}
+	if sb.Data.Series[0].Values[0].Y != 10 || sb.Data.Series[1].Values[0].Y != 90 {
+		t.Fatalf("expected East=10 and West=90 on Bullet A, got %+v and %+v", sb.Data.Series[0].Values, sb.Data.Series[1].Values)
+	}
+	if len(sb.References) != 2 || sb.References[0].Value != 55 || sb.References[1].Value != 12 {
+		t.Fatalf("expected Bullet goals 55 and 12, got %+v", sb.References)
+	}
+
+	// 2. Waterfall Chart skips missing absolute/start/delta measurements with a warning and closes at 110.
+	wfMissing := []byte(`{
+		"data": {"values": [
+			{"k":"A","v":100,"type":"start"},
+			{"k":"B","v":null,"type":"absolute"},
+			{"k":"C","v":10,"type":"delta"},
+			{"k":"D","v":null,"type":"end"}
+		]},
+		"chart_spec": {"chartType":"Waterfall Chart","encodings":{"x":"k","y":"v","color":"type"}}
+	}`)
+	swf, wfw, err := c.Compile(context.Background(), wfMissing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundMissingWarn := false
+	for _, w := range wfw {
+		if w.Code == "missing-waterfall-value" {
+			foundMissingWarn = true
+		}
+	}
+	if !foundMissingWarn {
+		t.Fatalf("expected missing-waterfall-value warning, got %+v", wfw)
+	}
+	foundEnd110 := false
+	for _, ser := range swf.Data.Series {
+		for _, p := range ser.Values {
+			if p.X == "B" {
+				t.Fatalf("missing absolute step B should have been skipped, got %+v", p)
+			}
+			if p.X == "D" && p.Y0 != nil && *p.Y0 == 0 && p.Y == 110 {
+				foundEnd110 = true
+			}
+		}
+	}
+	if !foundEnd110 {
+		t.Fatalf("expected closing step D to restate running balance 0..110, got %+v", swf.Data.Series)
+	}
+
+	// 3. Ranged Dot legend renders "○ Men → • Women" even when the first (or every) row is incomplete.
+	for name, doc := range map[string]string{
+		"first-incomplete": `{
+			"data": {"values": [
+				{"role":"First","sex":"Men","pay":15},
+				{"role":"Second","sex":"Men","pay":40},
+				{"role":"Second","sex":"Women","pay":35}
+			]},
+			"chart_spec": {"title":"Ranged","chartType":"Ranged Dot Plot","encodings":{"y":"role","x":"pay","color":"sex"}}
+		}`,
+		"all-incomplete": `{
+			"data": {"values": [
+				{"role":"First","sex":"Men","pay":15},
+				{"role":"Second","sex":"Women","pay":35}
+			]},
+			"chart_spec": {"title":"Ranged","chartType":"Ranged Dot Plot","encodings":{"y":"role","x":"pay","color":"sex"}}
+		}`,
+	} {
+		fr, err := RenderFrame(c, []byte(doc), 64, 15, FrameOptions{Interactive: true})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !containsPlain(fr.Text, "○ Men → • Women") {
+			t.Fatalf("%s: expected '○ Men → • Women' in rendered legend, got:\n%s", name, fr.Text)
+		}
+	}
+
+	// 4. Bar Table does not sum omitted non-additive aggregates (min, max, median) into Others or print % shares.
+	for _, agg := range []string{"max", "min", "median"} {
+		btDoc := []byte(`{
+			"data": {"values": [
+				{"k":"B","v":50},
+				{"k":"E","v":25},
+				{"k":"A","v":20},
+				{"k":"C","v":10}
+			]},
+			"semantic_types": {"v":"Amount"},
+			"chart_spec": {
+				"chartType":"Bar Table",
+				"encodings":{"y":"k","x":{"field":"v","aggregate":"` + agg + `"}},
+				"chartProperties":{"maxRows":2}
+			}
+		}`)
+		fb, err := RenderFrame(c, btDoc, 64, 14, FrameOptions{Interactive: true})
+		if err != nil {
+			t.Fatalf("%s: %v", agg, err)
+		}
+		if containsPlain(fb.Text, "Others") || containsPlain(fb.Text, "%") {
+			t.Fatalf("%s: unexpected Others rollup or %% share in non-additive Bar Table:\n%s", agg, fb.Text)
+		}
+	}
+}
+
 func containsPlain(rendered, substr string) bool {
 	return len(rendered) > 0 && strings.Contains(stripANSIForTest(rendered), substr)
 }

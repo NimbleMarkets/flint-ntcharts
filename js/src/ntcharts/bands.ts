@@ -72,15 +72,28 @@ export function categoryOrder(
  * whose additivity is unknown). Flint 1.1's rule for exporters that pivot raw
  * rows (`resolvePivotAggregate`).
  */
-export function combineOp(valCS: ChannelSemantics, aggregate: string | undefined): "sum" | "average" | "count" {
+export type CombineOp = "sum" | "average" | "count" | "min" | "max" | "median";
+
+export function combineOp(valCS: ChannelSemantics, aggregate: string | undefined): CombineOp {
   // applyAggregationShim has already counted the rows in each group.
   // A second pivot must add those counts, even for a single group.
   if (aggregate === "count") return "sum";
+  if (aggregate === "min" || aggregate === "max" || aggregate === "median") return aggregate;
+  if (aggregate === "mean" || aggregate === "average") return "average";
+  if (aggregate === "sum") return "sum";
   return resolvePivotAggregate(aggregate, valCS.aggregationDefault);
 }
 
-export function combine(values: number[], op: "sum" | "average" | "count"): number {
+export function combine(values: number[], op: CombineOp): number {
   if (op === "count") return values.length;
+  if (!values.length) return 0;
+  if (op === "min") return Math.min(...values);
+  if (op === "max") return Math.max(...values);
+  if (op === "median") {
+    const s = [...values].sort((a, b) => a - b);
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
   const total = values.reduce((a, b) => a + b, 0);
   return op === "average" ? total / values.length : total;
 }

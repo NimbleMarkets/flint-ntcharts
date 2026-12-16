@@ -610,6 +610,93 @@ describe("terminal chart semantics", () => {
     ).toThrow(/non-additive/);
   });
 
+  it("preserves per-color-group contributions in Bullet Chart and declines non-additive mixed groups", () => {
+    const values = [
+      { Category: "A", Region: "East", Sales: 10, Goal: 5 },
+      { Category: "A", Region: "West", Sales: 90, Goal: 50 },
+      { Category: "B", Region: "West", Sales: 15, Goal: 12 },
+    ];
+    const out = assembleNtcharts({
+      data: { values },
+      semantic_types: { Sales: "Amount", Goal: "Amount" } as any,
+      chart_spec: {
+        chartType: "Bullet Chart",
+        encodings: { y: "Category", x: "Sales", goal: "Goal", color: "Region" } as any,
+      },
+    });
+    expect(out.options?.stacked).toBe(true);
+    expect(out.references).toEqual([
+      { axis: "y", category: "A", value: 55 },
+      { axis: "y", category: "B", value: 12 },
+    ]);
+    const east = out.data.series.find(s => s.name === "East")!;
+    const west = out.data.series.find(s => s.name === "West")!;
+    expect(east.values!.map(p => ({ x: p.x, y: p.y }))).toEqual([
+      { x: "A", y: 10 },
+      { x: "B", y: 0 },
+    ]);
+    expect(west.values!.map(p => ({ x: p.x, y: p.y }))).toEqual([
+      { x: "A", y: 90 },
+      { x: "B", y: 15 },
+    ]);
+
+    expect(() =>
+      assembleNtcharts({
+        data: { values },
+        semantic_types: { Sales: { semanticType: "Temperature", unit: "C" } },
+        chart_spec: {
+          chartType: "Bullet Chart",
+          encodings: { y: "Category", x: "Sales", goal: "Goal", color: "Region" } as any,
+        },
+      }),
+    ).toThrow(/non-additive/);
+  });
+
+  it("skips missing non-restating Waterfall steps with a warning while keeping missing-value end/subtotal steps", () => {
+    const out = make(
+      "Waterfall Chart",
+      [
+        { k: "A", v: 100, type: "start" },
+        { k: "B", v: null, type: "absolute" },
+        { k: "C", v: 10, type: "delta" },
+        { k: "S", v: null, type: "subtotal" },
+        { k: "E", v: null, type: "delta" },
+        { k: "D", v: null, type: "end" },
+      ],
+      { x: "k", y: "v", color: "type" },
+    );
+    expect(out.x_axis?.labels).toEqual(["A", "C", "S", "D"]);
+    const spans = Object.fromEntries(out.data.series.flatMap(s => s.values!.map(p => [p.x, [p.y0, p.y]])));
+    expect(spans).toEqual({
+      A: [0, 100],
+      C: [100, 110],
+      S: [0, 110],
+      D: [0, 110],
+    });
+    expect(out._warnings?.some(w => w.code === "missing-waterfall-value")).toBe(true);
+  });
+
+  it.each(["max", "min", "median"] as const)(
+    "does not sum omitted categories into Others or print percentage shares for non-additive %s Bar Table",
+    agg => {
+      const values = [
+        { k: "B", v: 50 },
+        { k: "E", v: 25 },
+        { k: "A", v: 20 },
+        { k: "C", v: 10 },
+      ];
+      const out = make("Bar Table", values, { y: "k", x: { field: "v", aggregate: agg } }, { maxRows: 2 });
+      expect(out.x_axis?.labels).toEqual(["B", "E"]);
+      expect(out.x_axis?.labels).not.toContain("Others");
+      expect(out.x_axis?.tick_labels).toBeUndefined();
+      expect(out.data.series[0].values!.map(p => ({ x: p.x, y: p.y }))).toEqual([
+        { x: "B", y: 50 },
+        { x: "E", y: 25 },
+      ]);
+      expect(out._warnings?.some(w => w.code === "overflow")).toBe(true);
+    },
+  );
+
   it("keeps omitted rows in the share denominator", () => {
     const values = [{ k: "A", v: 50 }, { k: "B", v: 30 }, { k: "C", v: 20 }];
     const table = (props: object) => make("Bar Table", values, { y: "k", x: "v" }, { maxRows: 2, ...props });

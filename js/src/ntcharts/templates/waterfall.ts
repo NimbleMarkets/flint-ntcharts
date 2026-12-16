@@ -60,9 +60,65 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
     }
 
     const op = combineOp(valCS, ctx.encodings?.[valAxis]?.aggregate);
-    const ordered = categoryOrder(table, catCS, ctx.encodings?.[catAxis], (rows) =>
-      combine(rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite), op),
-    );
+    const colorCS = cs.color && discrete(cs.color.type) ? cs.color : undefined;
+    // Flint binds step types through color. Also accept a dedicated type field.
+    const typeField = ctx.encodings.type?.field ??
+      [colorCS?.field, "type", "Type"].find((field) => field && table.some((row) => {
+        const tag = String(row[field] ?? "").trim();
+        return START_PATTERN.test(tag) || TOTAL_PATTERN.test(tag) || /^(delta|end|subtotal)$/i.test(tag);
+      }));
+    const groupByColor = colorCS && typeField !== colorCS.field;
+    const explicitTotals = ctx.chartProperties?.totals;
+
+    const allOrdered = categoryOrder(table, catCS, ctx.encodings?.[catAxis], (rows) => {
+      const nums = rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
+      return nums.length ? combine(nums, op) : 0;
+    });
+    const allRowsByCat = new Map<string, Record<string, unknown>[]>();
+    for (const k of allOrdered) allRowsByCat.set(k, []);
+    for (const r of table) {
+      if (r[catCS.field] === undefined) continue;
+      const k = categoryKey(r[catCS.field]);
+      if (allRowsByCat.has(k)) allRowsByCat.get(k)!.push(r);
+    }
+
+    const ordered: string[] = [];
+    const valByCat = new Map<string, number>();
+    let skippedMissing = 0;
+    for (let idx = 0; idx < allOrdered.length; idx++) {
+      const k = allOrdered[idx];
+      const rows = allRowsByCat.get(k) ?? [];
+      const nums = rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
+      const v = nums.length ? combine(nums, op) : NaN;
+      const tag = typeField ? String(rows[0]?.[typeField] ?? "").trim().toLowerCase() : "";
+      const explicitRestate =
+        tag === "end" || tag === "subtotal" || (TOTAL_PATTERN.test(tag) && (!Number.isFinite(v) || v === 0));
+      const untypedLastRestate =
+        !typeField &&
+        idx === allOrdered.length - 1 &&
+        idx > 0 &&
+        (explicitTotals === "last" || explicitTotals === "both");
+      if (!Number.isFinite(v) && !explicitRestate && !untypedLastRestate) {
+        skippedMissing++;
+        continue;
+      }
+      ordered.push(k);
+      valByCat.set(k, v);
+    }
+
+    if (skippedMissing > 0) {
+      ctx.warn({
+        severity: "warning",
+        code: "missing-waterfall-value",
+        message: `skipped ${skippedMissing} waterfall step(s) with missing '${valCS.field}' values`,
+        channel: valAxis,
+        field: valCS.field,
+      } as any);
+    }
+    if (!ordered.some((k) => Number.isFinite(valByCat.get(k)!))) {
+      throw new Error(`A terminal Waterfall Chart needs at least one finite '${valCS.field}' measurement.`);
+    }
+
     const cap = Math.max(1, horizontal ? emit.height - 2 : Math.floor((emit.width - Y_LABEL_ROOM) / 2));
     const keys = ordered.slice(0, cap);
     if (ordered.length > keys.length) {
@@ -75,31 +131,12 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
       } as any);
     }
 
-    const rowsByCat = new Map<string, Record<string, unknown>[]>();
-    for (const k of keys) rowsByCat.set(k, []);
-    for (const r of table) {
-      const k = categoryKey(r[catCS.field]);
-      if (rowsByCat.has(k)) rowsByCat.get(k)!.push(r);
-    }
-
-    const colorCS = cs.color && discrete(cs.color.type) ? cs.color : undefined;
-    const rawValues = keys.map((k) => {
-      const nums = (rowsByCat.get(k) ?? []).map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
-      return nums.length ? combine(nums, op) : 0;
-    });
-
-    // Flint binds step types through color. Also accept a dedicated type field.
-    const typeField = ctx.encodings.type?.field ??
-      [colorCS?.field, "type", "Type"].find((field) => field && table.some((row) => {
-        const tag = String(row[field] ?? "").trim();
-        return START_PATTERN.test(tag) || TOTAL_PATTERN.test(tag) || /^(delta|end|subtotal)$/i.test(tag);
-      }));
-    const groupByColor = colorCS && typeField !== colorCS.field;
-    const explicitTotals = ctx.chartProperties?.totals;
+    const allRawValues = ordered.map((k) => valByCat.get(k)!);
+    const rawValues = keys.map((k) => valByCat.get(k)!);
     const totalsMode: "none" | "first" | "last" | "both" =
       explicitTotals === "none" || explicitTotals === "first" || explicitTotals === "last" || explicitTotals === "both"
         ? explicitTotals
-        : waterfallLastReconciles(rawValues)
+        : waterfallLastReconciles(allRawValues)
           ? "both"
           : "first";
 
@@ -115,11 +152,12 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
       const v = rawValues[i];
-      const rows = rowsByCat.get(k) ?? [];
+      const rows = allRowsByCat.get(k) ?? [];
       const tag = typeField ? String(rows[0]?.[typeField] ?? "").trim().toLowerCase() : "";
       const first = !typeField && i === 0 && (totalsMode === "first" || totalsMode === "both");
       const last = !typeField && i === ordered.length - 1 && i > 0 && (totalsMode === "last" || totalsMode === "both");
-      const restate = last || tag === "end" || tag === "subtotal" || (TOTAL_PATTERN.test(tag) && v === 0);
+      const restate =
+        last || tag === "end" || tag === "subtotal" || (TOTAL_PATTERN.test(tag) && (!Number.isFinite(v) || v === 0));
 
       let y0: number;
       let y: number;
@@ -140,7 +178,7 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
         y0,
         y,
         group: groupByColor ? String(rows[0]?.[colorCS.field] ?? kind) : kind,
-        mark: categoryMark(ctx.mark, rows, catCS.field, { [valCS.field]: v }),
+        mark: categoryMark(ctx.mark, rows, catCS.field, { [valCS.field]: restate ? y : v }),
       });
     }
 

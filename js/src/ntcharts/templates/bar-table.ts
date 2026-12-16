@@ -50,10 +50,10 @@ export const ntBarTableDef: ChartTemplateDef = {
     const valFormat = valAxis === "x" ? ctx.ntFormatX : ctx.ntFormatY;
     const rawAgg = ctx.encodings?.[valAxis]?.aggregate;
     const op = combineOp(valCS, rawAgg);
-    const additive = op === "sum" || op === "count";
     const nonStackable =
       resolveDisplayAggregate(valCS, rawAgg) === "average" ||
       (rawAgg !== undefined && rawAgg !== "sum" && rawAgg !== "count");
+    const canSumCategories = (op === "sum" || op === "count") && !nonStackable;
     const colorCS = cs.color && discrete(cs.color.type) ? cs.color : undefined;
 
     const byCat = new Map<string, Record<string, unknown>[]>();
@@ -104,10 +104,14 @@ export const ntBarTableDef: ChartTemplateDef = {
     const rollup = ctx.chartProperties?.othersRollup !== false;
 
     const totalAll = entries.reduce((s, e) => s + e.value, 0);
-    const showShare = (ctx.chartProperties?.showShare ?? ctx.chartProperties?.showPercent) !== false && additive && entries.every((e) => e.value >= 0) && totalAll > 0;
+    const showShare =
+      (ctx.chartProperties?.showShare ?? ctx.chartProperties?.showPercent) !== false &&
+      canSumCategories &&
+      entries.every((e) => e.value >= 0) &&
+      totalAll > 0;
 
     if (entries.length > maxRows) {
-      if (rollup && additive && singleSign && maxRows >= 2) {
+      if (rollup && canSumCategories && singleSign && maxRows >= 2) {
         const head = entries.slice(0, maxRows - 1);
         const tail = entries.slice(maxRows - 1);
         const otherSum = tail.reduce((s, e) => s + e.value, 0);

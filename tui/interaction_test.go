@@ -514,6 +514,87 @@ func TestWasmAdversarialRegressions(t *testing.T) {
 			t.Fatalf("%s: unexpected Others rollup or %% share in non-additive Bar Table:\n%s", agg, fb.Text)
 		}
 	}
+
+	// 5. Mixed-sign Bullet segments do not pin y_axis.min to 0, so negative contributions remain visible.
+	mixedSignBullet := []byte(`{
+		"data": {"values": [
+			{"Category":"A","Region":"East","Sales":-10,"Goal":70},
+			{"Category":"A","Region":"West","Sales":90,"Goal":0}
+		]},
+		"semantic_types": {"Sales":"Amount","Goal":"Amount"},
+		"chart_spec": {"chartType":"Bullet Chart","encodings":{"y":"Category","x":"Sales","goal":"Goal","color":"Region"}}
+	}`)
+	sNeg, _, err := c.Compile(context.Background(), mixedSignBullet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sNeg.YAxis.Min != nil {
+		t.Fatalf("expected unpinned y_axis.min on mixed-sign Bullet, got %v", *sNeg.YAxis.Min)
+	}
+	fNeg, err := RenderFrame(c, mixedSignBullet, 64, 12, FrameOptions{Interactive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Compare against an all-positive West-only render to confirm the negative East segment adds cells left of zero.
+	westOnly := []byte(`{
+		"data": {"values": [
+			{"Category":"A","Region":"East","Sales":0,"Goal":70},
+			{"Category":"A","Region":"West","Sales":90,"Goal":0}
+		]},
+		"semantic_types": {"Sales":"Amount","Goal":"Amount"},
+		"chart_spec": {"chartType":"Bullet Chart","encodings":{"y":"Category","x":"Sales","goal":"Goal","color":"Region"}}
+	}`)
+	fPos, err := RenderFrame(c, westOnly, 64, 12, FrameOptions{Interactive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fNeg.Text == fPos.Text {
+		t.Fatalf("negative Bullet segment did not alter rendered output:\n%s", fNeg.Text)
+	}
+
+	// 6. Explicit aggregation preserves Waterfall step types for both implicit type columns and color bindings.
+	for name, enc := range map[string]string{
+		"implicit-type": `{"x":"Step","y":{"field":"Value","aggregate":"sum"}}`,
+		"color-bound":   `{"x":"Step","y":{"field":"Value","aggregate":"sum"},"color":"Type"}`,
+	} {
+		wfAgg := []byte(`{
+			"data": {"values": [
+				{"Step":"A","Type":"start","Value":100},
+				{"Step":"B","Type":"absolute","Value":45},
+				{"Step":"C","Type":"delta","Value":10},
+				{"Step":"D","Type":"end","Value":0}
+			]},
+			"semantic_types": {"Value":"Amount"},
+			"chart_spec": {"chartType":"Waterfall Chart","encodings":` + enc + `}
+		}`)
+		sw, _, err := c.Compile(context.Background(), wfAgg)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got := map[string][2]float64{}
+		for _, ser := range sw.Data.Series {
+			for _, p := range ser.Values {
+				y0 := 0.0
+				if p.Y0 != nil {
+					y0 = *p.Y0
+				}
+				if k, ok := p.X.(string); ok {
+					got[k] = [2]float64{y0, p.Y}
+				}
+			}
+		}
+		want := map[string][2]float64{
+			"A": {0, 100},
+			"B": {0, 45},
+			"C": {45, 55},
+			"D": {0, 55},
+		}
+		for step, exp := range want {
+			if got[step] != exp {
+				t.Fatalf("%s step %s: got %v, want %v", name, step, got[step], exp)
+			}
+		}
+	}
 }
 
 func containsPlain(rendered, substr string) bool {

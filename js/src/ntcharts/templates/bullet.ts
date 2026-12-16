@@ -258,6 +258,11 @@ export const ntBulletChartDef: ChartTemplateDef = {
     const display = categoryLabels(keys);
     const totals = entries.map((e) => e.value);
     const showValues = wantValueLabels(ctx.chartProperties, totals, valFormat, emit.width, horizontal);
+    const lowest = Math.min(
+      0,
+      ...series.flatMap((s) => (s.values ?? []).map((p) => p.y)),
+      ...refs.map((r) => r.value),
+    );
 
     emit.type = "bar";
     emit.x_axis = {
@@ -268,7 +273,7 @@ export const ntBulletChartDef: ChartTemplateDef = {
     };
     emit.y_axis = {
       title: valCS.field,
-      ...(totals.every((v) => v >= 0) ? { min: 0 } : {}),
+      ...(lowest >= 0 ? { min: 0 } : {}),
       ...(valFormat ? { format: valFormat } : {}),
     };
     if (refs.length > 0) {

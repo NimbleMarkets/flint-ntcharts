@@ -13,6 +13,23 @@ const discrete = (t: string | undefined) => t === "nominal" || t === "ordinal";
 const TOTAL_PATTERN = /^(total|grand\s*total|net|balance|ending|closing)$/i;
 const START_PATTERN = /^(absolute|start|starting|opening|initial|begin|beginning)$/i;
 
+function isWaterfallStepTag(v: unknown): boolean {
+  const tag = String(v ?? "").trim();
+  return START_PATTERN.test(tag) || TOTAL_PATTERN.test(tag) || /^(delta|end|subtotal)$/i.test(tag);
+}
+
+function detectImplicitWaterfallTypeField(
+  enc: Record<string, any> | undefined,
+  rows: Record<string, unknown>[] | undefined,
+): string | undefined {
+  if (!rows?.length) return undefined;
+  const explicitType = typeof enc?.type === "string" ? enc.type : enc?.type?.field;
+  if (explicitType) return explicitType;
+  const colorField = typeof enc?.color === "string" ? enc.color : enc?.color?.field;
+  if (colorField && rows.some((r) => isWaterfallStepTag(r[colorField]))) return undefined;
+  return ["type", "Type"].find((field) => rows.some((r) => isWaterfallStepTag(r[field])));
+}
+
 function waterfallLastReconciles(values: number[]): boolean {
   if (values.length < 2) return false;
   let cumPrev = 0;
@@ -31,6 +48,18 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
   template: { mark: "bar" },
   channels: ["x", "y", "color", "column", "row"],
   markCognitiveChannel: "length",
+  normalizeEncodings: (enc: any, rows?: Record<string, unknown>[]) => {
+    if (typeof enc?.type === "string") {
+      return { ...enc, type: { field: enc.type, type: "nominal" } };
+    }
+    if (!enc?.type) {
+      const implicit = detectImplicitWaterfallTypeField(enc, rows);
+      if (implicit) {
+        return { ...enc, type: { field: implicit, type: "nominal" } };
+      }
+    }
+    return enc;
+  },
   declareLayoutMode: (cs, table) =>
     detectBandedAxisFromSemantics(cs, table, { preferAxis: "x" }) ?? { axisFlags: { x: { banded: true } } },
   instantiate: (_spec: any, rawCtx: any) => {
@@ -63,10 +92,12 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
     const colorCS = cs.color && discrete(cs.color.type) ? cs.color : undefined;
     // Flint binds step types through color. Also accept a dedicated type field.
     const typeField = ctx.encodings.type?.field ??
-      [colorCS?.field, "type", "Type"].find((field) => field && table.some((row) => {
-        const tag = String(row[field] ?? "").trim();
-        return START_PATTERN.test(tag) || TOTAL_PATTERN.test(tag) || /^(delta|end|subtotal)$/i.test(tag);
-      }));
+      [colorCS?.field, "type", "Type"].find((field) => field && table.some((row) => isWaterfallStepTag(row[field])));
+    const stepTagOf = (rows: Record<string, unknown>[]) => {
+      if (!typeField) return "";
+      const row = rows.find((r) => r[typeField] != null && String(r[typeField]).trim() !== "");
+      return row ? String(row[typeField]).trim().toLowerCase() : "";
+    };
     const groupByColor = colorCS && typeField !== colorCS.field;
     const explicitTotals = ctx.chartProperties?.totals;
 
@@ -90,7 +121,7 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
       const rows = allRowsByCat.get(k) ?? [];
       const nums = rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
       const v = nums.length ? combine(nums, op) : NaN;
-      const tag = typeField ? String(rows[0]?.[typeField] ?? "").trim().toLowerCase() : "";
+      const tag = stepTagOf(rows);
       const explicitRestate =
         tag === "end" || tag === "subtotal" || (TOTAL_PATTERN.test(tag) && (!Number.isFinite(v) || v === 0));
       const untypedLastRestate =
@@ -153,7 +184,7 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
       const k = keys[i];
       const v = rawValues[i];
       const rows = allRowsByCat.get(k) ?? [];
-      const tag = typeField ? String(rows[0]?.[typeField] ?? "").trim().toLowerCase() : "";
+      const tag = stepTagOf(rows);
       const first = !typeField && i === 0 && (totalsMode === "first" || totalsMode === "both");
       const last = !typeField && i === ordered.length - 1 && i > 0 && (totalsMode === "last" || totalsMode === "both");
       const restate =

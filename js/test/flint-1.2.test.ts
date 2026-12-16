@@ -697,6 +697,61 @@ describe("terminal chart semantics", () => {
     },
   );
 
+  it("unpins y_axis.min when a mixed-sign Bullet category has negative and positive color segments", () => {
+    const out = assembleNtcharts({
+      data: {
+        values: [
+          { Category: "A", Region: "East", Sales: -10, Goal: 70 },
+          { Category: "A", Region: "West", Sales: 90, Goal: 0 },
+        ],
+      },
+      semantic_types: { Sales: "Amount", Goal: "Amount" } as any,
+      chart_spec: {
+        chartType: "Bullet Chart",
+        encodings: { y: "Category", x: "Sales", goal: "Goal", color: "Region" } as any,
+      },
+    });
+    expect(out.y_axis?.min).toBeUndefined();
+    expect(out.data.series.find(s => s.name === "East")?.values?.[0].y).toBe(-10);
+    expect(out.data.series.find(s => s.name === "West")?.values?.[0].y).toBe(90);
+  });
+
+  it("preserves Waterfall step types across explicit aggregation for both implicit type columns and explicit bindings", () => {
+    const rows = [
+      { Step: "A", Type: "start", Value: 60 },
+      { Step: "A", Type: "start", Value: 40 },
+      { Step: "B", Type: "absolute", Value: 20 },
+      { Step: "B", Type: "absolute", Value: 25 },
+      { Step: "C", Type: "delta", Value: 10 },
+      { Step: "D", Type: "end", Value: 0 },
+    ];
+    const implicitOut = assembleNtcharts({
+      data: { values: rows },
+      semantic_types: { Value: "Amount" } as any,
+      chart_spec: {
+        chartType: "Waterfall Chart",
+        encodings: { x: "Step", y: { field: "Value", aggregate: "sum" } } as any,
+      },
+    });
+    const colorBoundOut = assembleNtcharts({
+      data: { values: rows },
+      semantic_types: { Value: "Amount" } as any,
+      chart_spec: {
+        chartType: "Waterfall Chart",
+        encodings: { x: "Step", y: { field: "Value", aggregate: "sum" }, color: "Type" } as any,
+      },
+    });
+    const spansOf = (spec: typeof implicitOut) =>
+      Object.fromEntries(spec.data.series.flatMap(s => s.values!.map(p => [p.x, [p.y0, p.y]])));
+    expect(spansOf(implicitOut)).toEqual({
+      A: [0, 100],
+      B: [0, 45],
+      C: [45, 55],
+      D: [0, 55],
+    });
+    expect(spansOf(colorBoundOut)).toEqual(spansOf(implicitOut));
+  });
+
   it("keeps omitted rows in the share denominator", () => {
     const values = [{ k: "A", v: 50 }, { k: "B", v: 30 }, { k: "C", v: 20 }];
     const table = (props: object) => make("Bar Table", values, { y: "k", x: "v" }, { maxRows: 2, ...props });

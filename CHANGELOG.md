@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## v0.4.0 (2026-12-16)
 
  * Requires `flint-chart` 1.2.1 and `ntcharts` v2.11.0 (both Go modules), adding range/floating/dumbbell/boxplot bars (`*spec.RangeBarModel`), linear X/Y axis reversal, numeric line X-axis pins (`x_axis.min` / `x_axis.max`), axis/tick hiding (`show` / `show_labels`), reference rules and per-category Bullet Chart target markers (`Spec.References`), stepped heatmap class breaks (`heat.breaks`), line vertex `Symbol`s, `legend_position: "series-end"`, and interactive mark inspection/selection across `line`, `timeseries`, `combo`, and `range` models alongside `bar`, `scatter`, and `heatmap`. Rebuild the embedded compiler with Javy 9.1.0.
  * Expand native terminal chart coverage to **30 supported chart types**: add **Bump Chart** (reversed rank Y axis, `•` rank vertices, `series-end` labels), **Waterfall Chart** (cumulative floating bridge bars colored by rise, fall, and total/subtotal), **Gantt Chart** (horizontal date/numeric interval bars colored by phase), **Boxplot** (5-number summary whiskers, IQR box, and median tick), **Bullet Chart** (horizontal bars with per-category `┃` target markers), and **Bar Table** (horizontal ranked bars with pre-overflow top-N + `"Others"` rollup and `%` share labels), and upgrade **Ranged Dot Plot** from an approximation to native dumbbell range spans (`○───•`) and **Slope Chart** to 2+ periods (marking intermediate vertices on 3+ period slopegraphs).

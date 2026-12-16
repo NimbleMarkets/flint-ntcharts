@@ -1,6 +1,7 @@
 import type { ChartTemplateDef } from "flint-chart/core";
 import { makeCartesianPivot } from "flint-chart/core";
 import { ntScatterPlotDef } from "./scatter.js";
+import { finiteNumber } from "../numbers.js";
 import { rowGroups } from "../groups.js";
 import type { NtInstantiateContext } from "../assemble.js";
 import type { NtSeries } from "../types.js";
@@ -88,7 +89,7 @@ export const ntRegressionDef: ChartTemplateDef = {
     const curves: NtSeries[] = [];
     const points: NtSeries[] = [];
     for (const g of groups) {
-      const xy = g.rows.map((r) => [Number(r[cs.x!.field]), Number(r[cs.y!.field])]);
+      const xy = g.rows.map((r) => [finiteNumber(r[cs.x!.field]), finiteNumber(r[cs.y!.field])]);
       points.push({ name: g.name || cs.y!.field, values: xy.filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y)).map(([x, y]) => ({ x, y })), ...(g.color ? { color: g.color } : {}) });
       const curve = fitCurve(xy, method, order);
       if (!curve) continue;

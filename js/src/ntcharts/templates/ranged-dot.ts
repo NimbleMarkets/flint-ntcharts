@@ -1,4 +1,5 @@
 import { groupMark } from "../marks.js";
+import { finiteNumber } from "../numbers.js";
 import type { ChartTemplateDef } from "flint-chart/core";
 import { detectBandedAxisFromSemantics } from "flint-chart/core";
 import { categoryKey, categoryLabels, categoryOrder, bandTicks } from "../bands.js";
@@ -33,8 +34,9 @@ export const ntRangedDotPlotDef: ChartTemplateDef = {
     const valCS = cs[valAxis]!;
     const valFormat = valAxis === "x" ? ctx.ntFormatX : ctx.ntFormatY;
 
-    const ordered = categoryOrder(table, catCS, ctx.encodings?.[catAxis], (rows) => {
-      const nums = rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite);
+    const validRows = table.filter((r) => r[catCS.field] != null && Number.isFinite(finiteNumber(r[valCS.field])));
+    const ordered = categoryOrder(validRows, catCS, ctx.encodings?.[catAxis], (rows) => {
+      const nums = rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
       return nums.length ? Math.max(...nums) : 0;
     });
     const cap = Math.max(1, horizontal ? emit.height - 2 : Math.floor((emit.width - Y_LABEL_ROOM) / 2));
@@ -51,7 +53,7 @@ export const ntRangedDotPlotDef: ChartTemplateDef = {
 
     const byCat = new Map<string, Record<string, unknown>[]>();
     for (const k of keys) byCat.set(k, []);
-    for (const row of table) {
+    for (const row of validRows) {
       const k = categoryKey(row[catCS.field]);
       if (byCat.has(k)) byCat.get(k)!.push(row);
     }
@@ -65,6 +67,7 @@ export const ntRangedDotPlotDef: ChartTemplateDef = {
         if (!colorOrder.includes(s)) colorOrder.push(s);
       }
       for (const row of table) {
+        if (row[colorCS.field] == null) continue;
         const s = String(row[colorCS.field]);
         if (!colorOrder.includes(s)) colorOrder.push(s);
       }
@@ -72,43 +75,87 @@ export const ntRangedDotPlotDef: ChartTemplateDef = {
 
     const values: NtDataPoint[] = [];
     for (const k of keys) {
-      const rows = (byCat.get(k) ?? []).filter((r) => Number.isFinite(Number(r[valCS.field])));
+      const rows = byCat.get(k) ?? [];
       if (!rows.length) continue;
-      let startRow = rows[0];
-      let endRow = rows[rows.length - 1];
       if (colorCS && colorOrder.length >= 2) {
-        const first = rows.find((r) => String(r[colorCS.field]) === colorOrder[0]);
-        const last = rows.find((r) => String(r[colorCS.field]) === colorOrder[colorOrder.length - 1]);
+        const startGroup = colorOrder[0];
+        const endGroup = colorOrder[colorOrder.length - 1];
+        const first = rows.find((r) => String(r[colorCS.field]) === startGroup);
+        const last = rows.find((r) => String(r[colorCS.field]) === endGroup);
         if (first && last) {
-          startRow = first;
-          endRow = last;
+          const y0 = finiteNumber(first[valCS.field]);
+          const y = finiteNumber(last[valCS.field]);
+          const catVal = first[catCS.field] ?? k;
+          const mark = groupMark(
+            {
+              [catCS.field]: catVal,
+              [startGroup]: y0,
+              [endGroup]: y,
+            },
+            [catCS.field],
+          );
+          values.push({
+            x: k,
+            y0,
+            y,
+            start_symbol: "○",
+            end_symbol: "•",
+            mark,
+          });
+          continue;
         }
-      } else if (rows.length > 2) {
-        startRow = rows.reduce((a, b) => (Number(a[valCS.field]) <= Number(b[valCS.field]) ? a : b));
-        endRow = rows.reduce((a, b) => (Number(a[valCS.field]) >= Number(b[valCS.field]) ? a : b));
+        if (first || last) {
+          const sole = (first ?? last)!;
+          const sym = first ? "○" : "•";
+          const grp = first ? startGroup : endGroup;
+          const v = finiteNumber(sole[valCS.field]);
+          const catVal = sole[catCS.field] ?? k;
+          const mark = groupMark(
+            {
+              [catCS.field]: catVal,
+              [grp]: v,
+            },
+            [catCS.field],
+          );
+          values.push({
+            x: k,
+            y0: v,
+            y: v,
+            start_symbol: sym,
+            end_symbol: sym,
+            mark,
+          });
+          continue;
+        }
       }
-      const y0 = Number(startRow[valCS.field]);
-      const y = Number(endRow[valCS.field]);
+
+      if (rows.length === 1) {
+        const v = finiteNumber(rows[0][valCS.field]);
+        const mark = ctx.mark(rows[0]);
+        values.push({
+          x: k,
+          y0: v,
+          y: v,
+          start_symbol: "•",
+          end_symbol: "•",
+          ...(mark ? { mark } : {}),
+        });
+        continue;
+      }
+
+      const startRow = rows.reduce((a, b) => (finiteNumber(a[valCS.field]) <= finiteNumber(b[valCS.field]) ? a : b));
+      const endRow = rows.reduce((a, b) => (finiteNumber(a[valCS.field]) >= finiteNumber(b[valCS.field]) ? a : b));
+      const y0 = finiteNumber(startRow[valCS.field]);
+      const y = finiteNumber(endRow[valCS.field]);
       const catVal = startRow[catCS.field] ?? k;
-      const mark = rows.length === 1
-        ? ctx.mark(rows[0])
-        : colorCS && colorOrder.length >= 2 && startRow !== endRow
-          ? groupMark(
-              {
-                [catCS.field]: catVal,
-                [String(startRow[colorCS.field])]: y0,
-                [String(endRow[colorCS.field])]: y,
-              },
-              [catCS.field],
-            )
-          : groupMark({ [catCS.field]: catVal, min: Math.min(y0, y), max: Math.max(y0, y) }, [catCS.field]);
+      const mark = groupMark({ [catCS.field]: catVal, min: Math.min(y0, y), max: Math.max(y0, y) }, [catCS.field]);
       values.push({
         x: k,
         y0,
         y,
         start_symbol: "○",
         end_symbol: "•",
-        ...(mark ? { mark } : {}),
+        mark,
       });
     }
 

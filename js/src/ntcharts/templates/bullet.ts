@@ -1,4 +1,5 @@
 import { categoryMark } from "../marks.js";
+import { finiteNumber } from "../numbers.js";
 import type { ChartTemplateDef } from "flint-chart/core";
 import { categoryKey, categoryLabels, categoryOrder, combine, combineOp, wantValueLabels } from "../bands.js";
 import { colorsForCategories } from "../colormap.js";
@@ -8,6 +9,7 @@ import type { NtReference, NtSeries } from "../types.js";
 const discrete = (t: string | undefined) => t === "nominal" || t === "ordinal";
 const STATUS_MET = "#2f855a";
 const STATUS_BELOW = "#c44e52";
+const STATUS_NEUTRAL = "#7f8c8d";
 
 export const ntBulletChartDef: ChartTemplateDef = {
   chart: "Bullet Chart",
@@ -43,8 +45,9 @@ export const ntBulletChartDef: ChartTemplateDef = {
     const valFormat = valAxis === "x" ? ctx.ntFormatX : ctx.ntFormatY;
 
     const op = combineOp(valCS, ctx.encodings?.[valAxis]?.aggregate);
-    const ordered = categoryOrder(table, catCS, ctx.encodings?.[catAxis], (rows) =>
-      combine(rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite), op),
+    const validRows = table.filter((r) => r[catCS.field] != null && Number.isFinite(finiteNumber(r[valCS.field])));
+    const ordered = categoryOrder(validRows, catCS, ctx.encodings?.[catAxis], (rows) =>
+      combine(rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite), op),
     );
     const cap = Math.max(1, Math.floor(((horizontal ? emit.height : emit.width) + 1) / 2));
     const keys = ordered.slice(0, cap);
@@ -60,16 +63,16 @@ export const ntBulletChartDef: ChartTemplateDef = {
 
     const byCat = new Map<string, Record<string, unknown>[]>();
     for (const k of keys) byCat.set(k, []);
-    for (const r of table) {
+    for (const r of validRows) {
       const k = categoryKey(r[catCS.field]);
       if (byCat.has(k)) byCat.get(k)!.push(r);
     }
 
     const entries = keys.map((k) => {
       const rows = byCat.get(k) ?? [];
-      const vals = rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite);
+      const vals = rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
       const v = vals.length ? combine(vals, op) : 0;
-      const goals = goalField ? rows.filter((r) => r[goalField] != null).map((r) => Number(r[goalField])).filter(Number.isFinite) : [];
+      const goals = goalField ? rows.map((r) => finiteNumber(r[goalField])).filter(Number.isFinite) : [];
       const g = goals.length ? combine(goals, op) : NaN;
       const mark = categoryMark(ctx.mark, rows, catCS.field, {
         [valCS.field]: v,
@@ -110,32 +113,50 @@ export const ntBulletChartDef: ChartTemplateDef = {
       }));
       stacked = series.length > 1;
     } else if (refs.length > 0) {
-      const hasMet = entries.some((e) => !Number.isFinite(e.goal) || e.value >= e.goal);
-      const hasBelow = entries.some((e) => Number.isFinite(e.goal) && e.value < e.goal);
-      if (hasMet && hasBelow) {
+      const isMet = (e: (typeof entries)[number]) => Number.isFinite(e.goal) && e.value >= e.goal;
+      const isBelow = (e: (typeof entries)[number]) => Number.isFinite(e.goal) && e.value < e.goal;
+      const isNoGoal = (e: (typeof entries)[number]) => !Number.isFinite(e.goal);
+      const hasMet = entries.some(isMet);
+      const hasBelow = entries.some(isBelow);
+      const hasNoGoal = entries.some(isNoGoal);
+      const bucketCount = Number(hasMet) + Number(hasBelow) + Number(hasNoGoal);
+      if (bucketCount > 1) {
         stacked = true;
-        series = [
-          {
+        series = [];
+        if (hasMet) {
+          series.push({
             name: "Meets target",
             color: STATUS_MET,
             values: entries.map((e) => {
-              const met = !Number.isFinite(e.goal) || e.value >= e.goal;
-              return { x: e.key, y: met ? e.value : 0, ...(met && e.mark ? { mark: e.mark } : {}) };
+              const ok = isMet(e);
+              return { x: e.key, y: ok ? e.value : 0, ...(ok && e.mark ? { mark: e.mark } : {}) };
             }),
-          },
-          {
+          });
+        }
+        if (hasBelow) {
+          series.push({
             name: "Below target",
             color: STATUS_BELOW,
             values: entries.map((e) => {
-              const below = Number.isFinite(e.goal) && e.value < e.goal;
-              return { x: e.key, y: below ? e.value : 0, ...(below && e.mark ? { mark: e.mark } : {}) };
+              const ok = isBelow(e);
+              return { x: e.key, y: ok ? e.value : 0, ...(ok && e.mark ? { mark: e.mark } : {}) };
             }),
-          },
-        ];
+          });
+        }
+        if (hasNoGoal) {
+          series.push({
+            name: "No target",
+            color: STATUS_NEUTRAL,
+            values: entries.map((e) => {
+              const ok = isNoGoal(e);
+              return { x: e.key, y: ok ? e.value : 0, ...(ok && e.mark ? { mark: e.mark } : {}) };
+            }),
+          });
+        }
       } else {
         series = [{
           name: hasBelow ? "Below target" : valCS.field,
-          color: hasBelow ? STATUS_BELOW : STATUS_MET,
+          color: hasBelow ? STATUS_BELOW : hasMet ? STATUS_MET : STATUS_NEUTRAL,
           values: entries.map((e) => ({ x: e.key, y: e.value, ...(e.mark ? { mark: e.mark } : {}) })),
         }];
       }

@@ -41,22 +41,40 @@ var ErrUnsupported = errors.New("raster: go-analyze cannot faithfully draw this 
 func RenderFlint(input, option []byte, w, h int) (image.Image, error) {
 	var doc struct {
 		ChartSpec struct {
-			ChartType       string `json:"chartType"`
-			ChartProperties struct {
-				Transform struct {
-					ChartType string `json:"chartType"`
-				} `json:"transform"`
-			} `json:"chartProperties"`
-			Encodings struct {
-				Y struct {
-					Reverse bool `json:"reverse"`
-				} `json:"y"`
-			} `json:"encodings"`
+			ChartType       string          `json:"chartType"`
+			ChartProperties json.RawMessage `json:"chartProperties"`
+			Encodings       json.RawMessage `json:"encodings"`
 		} `json:"chart_spec"`
 	}
 	if json.Unmarshal(input, &doc) == nil {
-		if doc.ChartSpec.ChartType == "Bump Chart" || doc.ChartSpec.ChartProperties.Transform.ChartType == "Bump Chart" || doc.ChartSpec.Encodings.Y.Reverse {
+		if doc.ChartSpec.ChartType == "Bump Chart" {
 			return nil, fmt.Errorf("%w: descending rank axis", ErrUnsupported)
+		}
+		if len(doc.ChartSpec.ChartProperties) > 0 {
+			var props struct {
+				Transform json.RawMessage `json:"transform"`
+			}
+			if json.Unmarshal(doc.ChartSpec.ChartProperties, &props) == nil && len(props.Transform) > 0 {
+				var tf struct {
+					ChartType string `json:"chartType"`
+				}
+				if json.Unmarshal(props.Transform, &tf) == nil && tf.ChartType == "Bump Chart" {
+					return nil, fmt.Errorf("%w: descending rank axis", ErrUnsupported)
+				}
+			}
+		}
+		if len(doc.ChartSpec.Encodings) > 0 {
+			var encs map[string]json.RawMessage
+			if json.Unmarshal(doc.ChartSpec.Encodings, &encs) == nil {
+				for _, ch := range []string{"y", "x"} {
+					var axisEnc struct {
+						Reverse bool `json:"reverse"`
+					}
+					if raw, ok := encs[ch]; ok && json.Unmarshal(raw, &axisEnc) == nil && axisEnc.Reverse {
+						return nil, fmt.Errorf("%w: descending rank axis", ErrUnsupported)
+					}
+				}
+			}
 		}
 	}
 	return Render(option, w, h)

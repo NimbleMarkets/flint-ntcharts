@@ -10,7 +10,8 @@ import type {
   LayoutResult, AssembleOptions, LayoutDeclaration,
 } from "flint-chart/core";
 import { ntGetTemplateDef, ntSupportedChartTypes } from "./templates/index.js";
-import { resolveBaseSizeShim, deriveStretchCapsShim, applyAggregationShim, aggregationGroupFields } from "./shims.js";
+import { resolveBaseSizeShim, deriveStretchCapsShim, applyAggregationShim, aggregationGroupFields, aggregateFieldMap } from "./shims.js";
+import { finiteNumber } from "./numbers.js";
 import { formatSpecToNt, d3TimeToGoLayout } from "./format.js";
 import type { NtSpec, NtSpecOut, NtFormat, NtMark, NtFrameMeta, NtReference } from "./types.js";
 import { withThemeInks, withEncodingColorAnnotations, type ThemeInks } from "./colormap.js";
@@ -166,22 +167,38 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   const composed = applyEncodingOverrides(template, transformed.encodings, input.chart_spec.chartProperties);
   // A third argument lets a terminal template say what it changed.
   const encodings = (template.normalizeEncodings as any)?.(composed, data, warn) ?? composed;
+  const aggFields = aggregateFieldMap(encodings);
   data = applyAggregationShim(encodings, data);
 
   // PHASE 0: semantics + zero.
   const convertedData = convertTemporalData(data, semanticTypes);
-  const channelSemantics = resolveSemanticsSafe(encodings, data, semanticTypes, convertedData, template.chart, locale);
-  // Flint resolves aggregates to derived names (v_sum, _count). The terminal
-  // aggregation shim writes each result back under its authored field.
-  for (const [channel, cs] of Object.entries(channelSemantics)) {
-    const enc = encodings[channel];
-    if (enc?.aggregate && enc.field) cs.field = enc.field;
+  const semEncodings: Record<string, any> = {};
+  const semTypes: Record<string, any> = { ...semanticTypes };
+  for (const [ch, enc] of Object.entries(encodings)) {
+    if (!enc) continue;
+    const derived = aggFields[ch];
+    if (derived) {
+      semEncodings[ch] = { ...(enc as object), field: derived };
+      if ((enc as any).aggregate === "count") {
+        semTypes[derived] ??= { semanticType: "Count" };
+      } else if ((enc as any).field && semanticTypes[(enc as any).field] && !semTypes[derived]) {
+        semTypes[derived] = semanticTypes[(enc as any).field];
+      }
+    } else {
+      semEncodings[ch] = enc;
+    }
+  }
+  const channelSemantics = resolveSemanticsSafe(semEncodings, data, semTypes, convertedData, template.chart, locale);
+  for (const [channel, derived] of Object.entries(aggFields)) {
+    if (channelSemantics[channel]) {
+      channelSemantics[channel].field = derived;
+    }
   }
   const markType = (template.template as any)?.mark ?? "point";
   for (const axis of ["x", "y"] as const) {
     const cs = channelSemantics[axis];
     if (cs?.type === "quantitative") {
-      const nums = convertedData.map((r: any) => Number(r[cs.field])).filter((n: number) => !Number.isNaN(n));
+      const nums = convertedData.map((r: any) => finiteNumber(r[cs.field])).filter(Number.isFinite);
       cs.zero = computeZeroDecision(cs.semanticAnnotation.semanticType, axis, markType, nums);
     }
   }
@@ -627,7 +644,7 @@ function matchesSelectorTarget(target: any, fields: Record<string, unknown>): bo
       if (cond && typeof cond === "object") {
         if (Array.isArray(cond.in)) return cond.in.some((v: unknown) => String(v) === String(actual));
         if (Array.isArray(cond.range) && cond.range.length === 2) {
-          const n = Number(actual);
+          const n = finiteNumber(actual);
           return Number.isFinite(n) && n >= Number(cond.range[0]) && n <= Number(cond.range[1]);
         }
       }

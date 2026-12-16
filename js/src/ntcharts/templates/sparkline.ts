@@ -1,6 +1,7 @@
 import type { ChartTemplateDef } from "flint-chart/core";
 import { toMs } from "../temporal.js";
 import type { NtInstantiateContext } from "../assemble.js";
+import { finiteNumber } from "../numbers.js";
 import { ntLineChartDef } from "./line.js";
 
 /**
@@ -62,13 +63,13 @@ export const ntSparklineDef: ChartTemplateDef = {
     let rows = table;
     if (xField != null) {
       rows = [...table].sort((a, b) => {
-        const ax = temporal ? toMs(a[xField]) : Number(a[xField]);
-        const bx = temporal ? toMs(b[xField]) : Number(b[xField]);
+        const ax = temporal ? toMs(a[xField]) : finiteNumber(a[xField]);
+        const bx = temporal ? toMs(b[xField]) : finiteNumber(b[xField]);
         return ax - bx;
       });
     }
 
-    const values = rows.map((row) => Number(row[yField])).filter(Number.isFinite);
+    const values = rows.map((row) => finiteNumber(row[yField])).filter(Number.isFinite);
     emit.data.series = [{ name: yField, values: resample(values, emit.width).map((y) => ({ y })) }];
   },
 };

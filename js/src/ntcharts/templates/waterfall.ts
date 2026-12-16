@@ -1,4 +1,5 @@
 import { categoryMark } from "../marks.js";
+import { finiteNumber } from "../numbers.js";
 import type { ChartTemplateDef } from "flint-chart/core";
 import { detectBandedAxisFromSemantics } from "flint-chart/core";
 import { categoryKey, categoryLabels, categoryOrder, combine, combineOp, bandTicks } from "../bands.js";
@@ -60,7 +61,7 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
 
     const op = combineOp(valCS, ctx.encodings?.[valAxis]?.aggregate);
     const ordered = categoryOrder(table, catCS, ctx.encodings?.[catAxis], (rows) =>
-      combine(rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite), op),
+      combine(rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite), op),
     );
     const cap = Math.max(1, horizontal ? emit.height - 2 : Math.floor((emit.width - Y_LABEL_ROOM) / 2));
     const keys = ordered.slice(0, cap);
@@ -83,7 +84,7 @@ export const ntWaterfallChartDef: ChartTemplateDef = {
 
     const colorCS = cs.color && discrete(cs.color.type) ? cs.color : undefined;
     const rawValues = keys.map((k) => {
-      const nums = (rowsByCat.get(k) ?? []).map((r) => Number(r[valCS.field])).filter(Number.isFinite);
+      const nums = (rowsByCat.get(k) ?? []).map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
       return nums.length ? combine(nums, op) : 0;
     });
 

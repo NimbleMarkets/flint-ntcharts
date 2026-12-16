@@ -5,6 +5,7 @@ import { makeCartesianPivot, makeSortAction } from "flint-chart/core";
 import { splitSeries } from "../series.js";
 import type { NtInstantiateContext } from "../assemble.js";
 import { pinFittedYDomain, pinZeroBaseline } from "../domain.js";
+import { finiteNumber } from "../numbers.js";
 
 export const ntScatterPlotDef: ChartTemplateDef = {
   chart: "Scatter Plot",
@@ -35,12 +36,18 @@ export const ntScatterPlotDef: ChartTemplateDef = {
     emit.data.series = splitSeries(table, cs, (row) => {
       const p: any = {
         mark: ctx.mark(row),
-        x: temporal ? toMs(row[cs.x!.field]) : Number(row[cs.x!.field]),
-        y: Number(row[cs.y!.field]),
+        x: temporal ? toMs(row[cs.x!.field]) : finiteNumber(row[cs.x!.field]),
+        y: finiteNumber(row[cs.y!.field]),
       };
-      if (sizeField != null) p.size = Number(row[sizeField]);
+      if (sizeField != null) {
+        const s = finiteNumber(row[sizeField]);
+        if (Number.isFinite(s)) p.size = s;
+      }
       return p;
-    }, ctx.encodings);
+    }, ctx.encodings).map((s) => ({
+      ...s,
+      values: (s.values ?? []).filter((p) => Number.isFinite(p.x as number) && Number.isFinite(p.y)),
+    }));
     if (emit.data.series.length > 1) emit.options = { ...emit.options, show_legend: true };
   },
   encodingActions: [makeSortAction()],

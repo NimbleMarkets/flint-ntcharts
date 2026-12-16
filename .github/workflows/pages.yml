@@ -43,6 +43,7 @@ jobs:
       - name: Smoke test the built wasm
         env:
           FLINT_SMOKE_COMBO: "1"
+          FLINT_SMOKE_LOCAL: "1"
         run: cd demo && node smoke.mjs
       - uses: actions/upload-pages-artifact@v5
         with:

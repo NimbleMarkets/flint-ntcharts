@@ -6,6 +6,7 @@ import { centerSlots } from "./ticks.js";
 // Columns the Y axis labels and line take from a line chart's width.
 export const Y_LABEL_ROOM = 9;
 import type { NtInstantiateContext } from "./assemble.js";
+import { finiteNumber } from "./numbers.js";
 import type { NtSeries } from "./types.js";
 
 // Sort known categories first; stable sorting retains encounter order for
@@ -80,7 +81,7 @@ export function finishCategorical(ctx: NtInstantiateContext, series: NtSeries[],
 export function categoryPoint(ctx: NtInstantiateContext, row: Record<string, unknown>) {
   const x = row[ctx.channelSemantics.x.field];
   const y = row[ctx.channelSemantics.y.field];
-  return { x: x == null ? undefined : String(x), y: y == null || y === "" ? NaN : Number(y) };
+  return { x: x == null ? undefined : String(x), y: finiteNumber(y) };
 }
 
 // Faceted inputs use distinct series in the terminal's single plot. Keeping

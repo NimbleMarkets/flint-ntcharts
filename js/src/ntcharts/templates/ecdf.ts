@@ -3,6 +3,7 @@ import { makeCartesianPivot } from "flint-chart/core";
 import { splitSeries } from "../series.js";
 import { ecdf } from "../ecdf.js";
 import type { NtInstantiateContext } from "../assemble.js";
+import { finiteNumber } from "../numbers.js";
 
 export const ntEcdfPlotDef: ChartTemplateDef = {
   chart: "ECDF Plot",
@@ -23,7 +24,7 @@ export const ntEcdfPlotDef: ChartTemplateDef = {
     if (ctx.ntFormatX) emit.x_axis.format = ctx.ntFormatX;
 
     let dropped = 0;
-    const raw = splitSeries(table, grouping, (row) => ({ x: Number(row[measure]), y: 0 }));
+    const raw = splitSeries(table, grouping, (row) => ({ x: finiteNumber(row[measure]), y: 0 }));
     emit.data.series = raw.map((s) => {
       const xs = (s.values ?? []).map((p) => p.x as number);
       const kept = xs.filter((x) => Number.isFinite(x));

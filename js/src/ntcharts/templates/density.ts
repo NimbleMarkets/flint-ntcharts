@@ -2,6 +2,7 @@ import type { ChartTemplateDef } from "flint-chart/core";
 import { makeCartesianPivot } from "flint-chart/core";
 import { rowGroups } from "../groups.js";
 import type { NtInstantiateContext } from "../assemble.js";
+import { finiteNumber } from "../numbers.js";
 
 // Bandwidth as flint (and vega-statistics) estimate it: 1.06 · min(sd, IQR/1.34) · n^-0.2.
 function bandwidth(values: number[]): number {
@@ -42,7 +43,7 @@ export const ntDensityPlotDef: ChartTemplateDef = {
     const { emit, channelSemantics: cs, table } = ctx;
     const measure = cs.x?.field;
     if (!measure) return;
-    const numbers = (rows: Record<string, unknown>[]) => rows.map((r) => Number(r[measure])).filter(Number.isFinite);
+    const numbers = (rows: Record<string, unknown>[]) => rows.map((r) => finiteNumber(r[measure])).filter(Number.isFinite);
     const all = numbers(table);
     if (!all.length) throw new Error(`A Density Plot needs numbers in ${measure}.`);
     const extent = { min: Math.min(...all), max: Math.max(...all) };

@@ -1,4 +1,5 @@
 import type { ChartTemplateDef } from "flint-chart/core";
+import { finiteNumber } from "../numbers.js";
 import { detectBandedAxisFromSemantics } from "flint-chart/core";
 import { categoryKey, categoryLabels, categoryOrder, bandTicks } from "../bands.js";
 import { centerSlots } from "../ticks.js";
@@ -64,9 +65,10 @@ export const ntBoxplotDef: ChartTemplateDef = {
     const catCS = singleX || singleY ? undefined : cs[catAxis];
     const valFormat = valAxis === "x" ? ctx.ntFormatX : ctx.ntFormatY;
 
+    const validRows = table.filter((r) => (!catCS || r[catCS.field] != null) && Number.isFinite(finiteNumber(r[valCS.field])));
     const ordered = catCS
-      ? categoryOrder(table, catCS, ctx.encodings?.[catAxis], (rows) => {
-          const nums = rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite);
+      ? categoryOrder(validRows, catCS, ctx.encodings?.[catAxis], (rows) => {
+          const nums = rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
           return nums.length ? fiveNumberSummary(nums).mid : 0;
         })
       : [valCS.field];
@@ -98,10 +100,10 @@ export const ntBoxplotDef: ChartTemplateDef = {
       }
     }
 
-    for (const row of table) {
+    for (const row of validRows) {
       const cat = catCS ? categoryKey(row[catCS.field]) : valCS.field;
       if (!keySet.has(cat)) continue;
-      const val = Number(row[valCS.field]);
+      const val = finiteNumber(row[valCS.field]);
       if (!Number.isFinite(val)) continue;
       const grp = colorCS ? String(row[colorCS.field] ?? valCS.field) : valCS.field;
       if (!grouped.has(grp)) {

@@ -3,6 +3,7 @@ import { detectBandedAxisForceDiscrete, makeCartesianPivot, makeSortAction } fro
 import { colorsForCategories } from "../colormap.js";
 import { bandTicks, categoryKey, categoryLabels, categoryOrder, combine, combineOp, wantValueLabels } from "../bands.js";
 import { groupMark } from "../marks.js";
+import { finiteNumber } from "../numbers.js";
 import { barSlots, ellipsize, tickKind } from "../ticks.js";
 import type { NtInstantiateContext } from "../assemble.js";
 import type { NtDataPoint } from "../types.js";
@@ -56,7 +57,7 @@ export const ntBarChartDef: ChartTemplateDef = {
     const facets = [cs.column, cs.row].filter(Boolean).map((f) => f!.field);
     const groupCS = cs.color?.type === "quantitative" ? undefined : (cs.color ?? cs.group);
     const op = combineOp(valCS, encodings[valAxis]?.aggregate);
-    const values = (rows: Row[]) => rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite);
+    const values = (rows: Row[]) => rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
     const measure = (rows: Row[]) => (rows.length ? combine(values(rows), op) : 0);
 
     emit.type = "bar";

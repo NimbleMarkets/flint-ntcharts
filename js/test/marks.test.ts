@@ -44,7 +44,7 @@ describe("semantic mark metadata", () => {
     const run = (values: typeof orders) => assembleNtcharts({data:{values},chart_spec:{chartType:"Bar Chart",
       encodings:{x:{field:"region"},y:{field:"revenue",aggregate:"sum"}}}} as any).data.series[0].values!.map(p=>p.mark!);
     const marks = run(orders);
-    expect(marks.map(m=>m.fields)).toEqual([{region:"North",revenue:30},{region:"South",revenue:5}]);
+    expect(marks.map(m=>m.fields)).toEqual([{region:"North",revenue_sum:30},{region:"South",revenue_sum:5}]);
     // Neither the row order nor a changed total gives the bar a new identity.
     const later = run([...orders].reverse().map(o=>({...o,revenue:o.revenue+1})));
     const id = (ms: typeof marks, region: string) => ms.find(m=>m.fields.region===region)!.id;

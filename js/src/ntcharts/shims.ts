@@ -14,6 +14,7 @@
 //     this package's own colormap.ts (gradientForScheme / palette
 //     selection), which serves the terminal ntcharts-spec color needs.
 import type { ChartEncoding } from "flint-chart/core";
+import { finiteNumber } from "./numbers.js";
 
 export interface Size { width: number; height: number; }
 
@@ -62,14 +63,13 @@ const AGGS: Record<string, (vals: number[]) => number> = {
 //     fields: the grouping fields and the aggregates. A field no encoding
 //     names varies within a group, so no single value of it describes the
 //     aggregate.
-//   - Derived-column contract: upstream writes the aggregated value into a
-//     new column named `${field}_${op}` (`_count` for the `count` op) AND
-//     keeps the original `field` populated with the same value (for
-//     non-count ops), so downstream assemblers can reference either name.
-//     This shim writes only into the original `field`, with no `_op`-suffixed
-//     column. Upstream also short-circuits to a no-op when every derived
-//     column is already present in the first row (caller pre-aggregated);
-//     this shim has no such short-circuit and always re-groups/re-reduces.
+//   - Derived-column contract: each aggregated channel writes into a distinct
+//     derived column (`${field}_${op}`, or `_count` for fieldless `count`,
+//     disambiguated with `_agg` if a grouping column already bears that name)
+//     so aggregating a grouping field (e.g. `y: "k", x: count("k")`) or
+//     applying multiple aggregates to one source field (`sum(v)` and `mean(v)`)
+//     never overwrites grouping keys or sibling measures, independent of
+//     encoding key order.
 //   - Supported ops: this shim implements real `min`/`max`/`median`
 //     reducers (see `AGGS` above). Upstream has no `min`/`max`/`median`
 //     support at all — its `reduceOp` only handles `count`, `sum`, and the
@@ -84,39 +84,97 @@ const AGGS: Record<string, (vals: number[]) => number> = {
 // upstream's behavior for a genuinely empty aggregate bucket (e.g. a
 // declared category with zero matching rows) is unverified against this
 // implementation.
+function sortedEncodingEntries(
+  encodings: Record<string, ChartEncoding | undefined>,
+): [string, ChartEncoding][] {
+  return Object.keys(encodings)
+    .sort()
+    .map((ch) => [ch, encodings[ch]] as const)
+    .filter((pair): pair is [string, ChartEncoding] => {
+      const e = pair[1];
+      return !!e && (!!(e as any).field || Boolean((e as any).aggregate));
+    });
+}
+
+// aggregateFieldMap maps each aggregate-bearing channel name to its distinct
+// derived output column name, guaranteeing no collision with grouping columns
+// and complete independence from encoding property order.
+export function aggregateFieldMap(
+  encodings: Record<string, ChartEncoding | undefined>,
+): Record<string, string> {
+  const entries = sortedEncodingEntries(encodings);
+  const groupSet = new Set<string>();
+  for (const [, enc] of entries) {
+    if (!(enc as any).aggregate && (enc as any).field) {
+      groupSet.add((enc as any).field as string);
+    }
+  }
+  const out: Record<string, string> = {};
+  for (const [ch, enc] of entries) {
+    const op = (enc as any).aggregate as string | undefined;
+    if (!op) continue;
+    const field = (enc as any).field as string | undefined;
+    if (op !== "count" && !field) continue;
+    let target = field ? `${field}_${op}` : "_count";
+    while (groupSet.has(target)) {
+      target = `${target}_agg`;
+    }
+    out[ch] = target;
+  }
+  return out;
+}
+
 // aggregationGroupFields returns the fields aggregated rows are grouped by,
 // or undefined when no encoding aggregates. Each aggregated row has a distinct
 // combination of them, so they identify it.
 export function aggregationGroupFields(encodings: Record<string, ChartEncoding | undefined>): string[] | undefined {
-  const entries = Object.values(encodings).filter((e): e is ChartEncoding => !!e && (!!(e as any).field || (e as any).aggregate === "count"));
-  if (!entries.some((e) => (e as any).aggregate)) return undefined;
-  return [...new Set(entries.filter((e) => !(e as any).aggregate).map((e) => (e as any).field as string))];
+  const aggMap = aggregateFieldMap(encodings);
+  if (Object.keys(aggMap).length === 0) return undefined;
+  const entries = sortedEncodingEntries(encodings);
+  return [...new Set(entries.filter(([, e]) => !(e as any).aggregate && (e as any).field).map(([, e]) => (e as any).field as string))];
 }
 
 export function applyAggregationShim(
   encodings: Record<string, ChartEncoding | undefined>, rows: Row[],
 ): Row[] {
-  const entries = Object.values(encodings).filter((e): e is ChartEncoding => !!e && (!!(e as any).field || (e as any).aggregate === "count"));
-  const aggFields = entries.filter((e) => (e as any).aggregate);
-  if (aggFields.length === 0) return rows;
-  const groupFields = entries.filter((e) => !(e as any).aggregate).map((e) => (e as any).field as string);
+  const aggMap = aggregateFieldMap(encodings);
+  const aggChannels = Object.keys(aggMap);
+  if (aggChannels.length === 0) return rows;
+  const entries = sortedEncodingEntries(encodings);
+  const groupFields = [...new Set(
+    entries
+      .filter(([, e]) => !(e as any).aggregate && (e as any).field)
+      .map(([, e]) => (e as any).field as string),
+  )];
   const groups = new Map<string, Row[]>();
   for (const row of rows) {
-    const key = JSON.stringify(groupFields.map((f) => row[f]));
+    const key = JSON.stringify(groupFields.map((f) => row[f] ?? null));
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(row);
+  }
+  const specs: { target: string; field?: string; op: string }[] = [];
+  const seenTargets = new Set<string>();
+  for (const ch of aggChannels) {
+    const target = aggMap[ch];
+    if (seenTargets.has(target)) continue;
+    seenTargets.add(target);
+    const enc = encodings[ch]!;
+    specs.push({
+      target,
+      field: (enc as any).field as string | undefined,
+      op: (enc as any).aggregate as string,
+    });
   }
   const out: Row[] = [];
   for (const bucket of groups.values()) {
     const merged: Row = {};
     for (const f of groupFields) if (f in bucket[0]) merged[f] = bucket[0][f];
-    for (const enc of aggFields) {
-      const field = (enc as any).field as string;
-      const op = (enc as any).aggregate as string;
-      if (op === "count") {
-        merged[field || "_count"] = bucket.length;
+    for (const spec of specs) {
+      if (spec.op === "count") {
+        merged[spec.target] = bucket.length;
       } else {
-        const fn = AGGS[op] ?? AGGS.sum;
-        merged[field] = fn(bucket.map((r) => Number(r[field])).filter((n) => !Number.isNaN(n)));
+        const fn = AGGS[spec.op] ?? AGGS.sum;
+        const nums = bucket.map((r) => finiteNumber(r[spec.field!])).filter(Number.isFinite);
+        merged[spec.target] = nums.length > 0 ? fn(nums) : null;
       }
     }
     out.push(merged);

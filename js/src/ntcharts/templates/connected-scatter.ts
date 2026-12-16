@@ -4,6 +4,7 @@ import { splitSeries } from "../series.js";
 import { toMs } from "../temporal.js";
 import type { NtInstantiateContext } from "../assemble.js";
 import { pinFittedYDomain, pinZeroBaseline } from "../domain.js";
+import { finiteNumber } from "../numbers.js";
 
 // A connected scatter plot is a path: points are joined in the order channel's
 // order (or row order), not sorted by x like a line chart. The spec's line
@@ -28,7 +29,7 @@ export const ntConnectedScatterDef: ChartTemplateDef = {
     const orderField = cs.order?.field;
     if (orderField != null) {
       const key = (r: Record<string, unknown>) =>
-        cs.order!.type === "temporal" ? toMs(r[orderField]) : Number(r[orderField]);
+        cs.order!.type === "temporal" ? toMs(r[orderField]) : finiteNumber(r[orderField]);
       const numeric = table.every((r) => Number.isFinite(key(r)));
       rows = [...table].sort((a, b) =>
         numeric ? key(a) - key(b) : String(a[orderField]).localeCompare(String(b[orderField])),
@@ -36,8 +37,11 @@ export const ntConnectedScatterDef: ChartTemplateDef = {
     }
     const grouping = { ...cs, group: cs.group ?? cs.detail };
     emit.data.series = splitSeries(rows, grouping, (row) => ({
-      x: Number(row[cs.x!.field]),
-      y: Number(row[cs.y!.field]),
+      x: finiteNumber(row[cs.x!.field]),
+      y: finiteNumber(row[cs.y!.field]),
+    })).map((s) => ({
+      ...s,
+      values: (s.values ?? []).filter((p) => Number.isFinite(p.x as number) && Number.isFinite(p.y)),
     }));
     if (emit.data.series.length > 1) emit.options = { ...emit.options, show_legend: true };
   },

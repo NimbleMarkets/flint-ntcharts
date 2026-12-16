@@ -2,6 +2,7 @@ import type { ChartTemplateDef } from "flint-chart/core";
 import { makeCartesianPivot } from "flint-chart/core";
 import { categoryKey, categoryOrder } from "../bands.js";
 import type { NtInstantiateContext } from "../assemble.js";
+import { finiteNumber } from "../numbers.js";
 
 type Row = Record<string, unknown>;
 
@@ -27,7 +28,7 @@ export const ntPyramidChartDef: ChartTemplateDef = {
       throw new Error("A Pyramid Chart needs a category axis and a quantitative axis.");
     }
     const groupCS = cs.color ?? cs.group;
-    const sum = (rows: Row[]) => rows.reduce((s, r) => s + (Number(r[valCS.field]) || 0), 0);
+    const sum = (rows: Row[]) => rows.reduce((s, r) => s + (finiteNumber(r[valCS.field]) || 0), 0);
     const keys = categoryOrder(table, catCS, encodings[yDiscrete ? "y" : "x"], sum).reverse();
 
     const groups: string[] = [];
@@ -38,7 +39,7 @@ export const ntPyramidChartDef: ChartTemplateDef = {
       for (const r of table) {
         if (groupCS && String(r[groupCS.field]) !== group) continue;
         const k = categoryKey(r[catCS.field]);
-        by.set(k, (by.get(k) ?? 0) + (Number(r[valCS.field]) || 0));
+        by.set(k, (by.get(k) ?? 0) + (finiteNumber(r[valCS.field]) || 0));
       }
       return keys.map((k) => by.get(k) ?? 0);
     };
@@ -62,7 +63,7 @@ export const ntPyramidChartDef: ChartTemplateDef = {
         message: `a pyramid sets two groups back to back; showing ${left} and ${right} of ${groups.length}`,
         channel: "color", field: groupCS!.field } as any);
     }
-    if (table.some((r) => Number(r[valCS.field]) < 0)) {
+    if (table.some((r) => finiteNumber(r[valCS.field]) < 0)) {
       ctx.warn({ severity: "warning", code: "negative-values-pyramid",
         message: `${valCS.field} has negative values, which cross to the other side`, field: valCS.field } as any);
     }

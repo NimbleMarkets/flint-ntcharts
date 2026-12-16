@@ -43,6 +43,7 @@ type Frame struct {
 // shared by pointer and must be closed via Close before quitting.
 type Pane struct {
 	interactive           *spec.InteractiveModel
+	initialHighlights     []string
 	frameTop, frameBottom []string
 	frameRight            []string
 	plotW                 int
@@ -154,26 +155,73 @@ func (p *Pane) SetImageProtocol(proto tea.ImageProtocol) tea.Cmd {
 // SetSize sets the chart area in terminal cells.
 func (p *Pane) SetSize(cols, rows int) tea.Cmd { return p.ensurePic().SetSize(cols, rows) }
 
+func selectionIDs(m *spec.InteractiveModel) []string {
+	if m == nil {
+		return nil
+	}
+	marks := m.Selection().Marks
+	if len(marks) == 0 {
+		return nil
+	}
+	ids := make([]string, len(marks))
+	for i, mark := range marks {
+		ids[i] = mark.ID
+	}
+	return ids
+}
+
+func sameIDSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	if len(a) == 0 {
+		return true
+	}
+	counts := make(map[string]int, len(a))
+	for _, id := range a {
+		counts[id]++
+	}
+	for _, id := range b {
+		if counts[id] == 0 {
+			return false
+		}
+		counts[id]--
+	}
+	return true
+}
+
 // Apply makes f the pane's content. A text frame clears any image.
 func (p *Pane) Apply(f Frame) tea.Cmd {
 	pic := p.ensurePic()
 	if f.Interactive != nil && p.interactive != nil {
-		available := map[string]bool{}
+		available := make(map[string]bool, len(f.Interactive.Marks()))
 		for _, mark := range f.Interactive.Marks() {
 			available[mark.ID] = true
 		}
-		var ids []string
-		for _, mark := range p.interactive.Selection().Marks {
-			if available[mark.ID] {
-				ids = append(ids, mark.ID)
+		prevSel := selectionIDs(p.interactive)
+		userModified := !sameIDSet(prevSel, p.initialHighlights)
+		declChanged := !sameIDSet(f.InitialHighlights, p.initialHighlights)
+		if userModified && !declChanged {
+			var ids []string
+			for _, id := range prevSel {
+				if available[id] {
+					ids = append(ids, id)
+				}
 			}
+			_, _ = f.Interactive.Highlight(ids...)
 		}
-		_, _ = f.Interactive.Highlight(ids...)
-		if mark, ok := p.interactive.Focused(); ok && available[mark.ID] {
-			_, _ = f.Interactive.Inspect(mark.ID)
+		if !declChanged {
+			if mark, ok := p.interactive.Focused(); ok && available[mark.ID] {
+				_, _ = f.Interactive.Inspect(mark.ID)
+			}
 		}
 	}
 	p.interactive = f.Interactive
+	if f.Interactive != nil {
+		p.initialHighlights = append([]string(nil), f.InitialHighlights...)
+	} else {
+		p.initialHighlights = nil
+	}
 	p.frameTop, p.frameBottom = f.top, f.bottom
 	p.frameRight, p.plotW = f.right, f.plotW
 	if f.Image != nil {

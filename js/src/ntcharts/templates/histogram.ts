@@ -5,6 +5,7 @@ import { binValues } from "../bins.js";
 import { bandTicks, wantValueLabels } from "../bands.js";
 import { barSlots } from "../ticks.js";
 import type { NtInstantiateContext } from "../assemble.js";
+import { finiteNumber } from "../numbers.js";
 
 const DEFAULT_BINS = 10;
 // Cells a bar chart spends outside its bars (value axis labels and margin).
@@ -48,7 +49,7 @@ export const ntHistogramDef: ChartTemplateDef = {
 
     let dropped = 0;
     const rows = table
-      .map((r) => ({ v: Number(r[measure]), g: groupField != null ? String(r[groupField]) : "" }))
+      .map((r) => ({ v: finiteNumber(r[measure]), g: groupField != null ? String(r[groupField]) : "" }))
       .filter((r) => {
         const ok = Number.isFinite(r.v);
         if (!ok) dropped++;

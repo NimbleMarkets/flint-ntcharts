@@ -456,7 +456,7 @@ describe("terminal chart semantics", () => {
   it("uses the aggregated value field for both bars and selection", () => {
     const values = [{ k: "A", v: 10 }, { k: "B", v: 20 }, { k: "A", v: 30 }];
     const out = make("Bar Table", values, { y: "k", x: { field: "v", aggregate: "sum" } });
-    expect(out.data.series[0].values![0]).toMatchObject({ y: 40, mark: { fields: { k: "A", v: 40 } } });
+    expect(out.data.series[0].values![0]).toMatchObject({ y: 40, mark: { fields: { k: "A", v_sum: 40 } } });
     const count = make("Bar Table", values, { y: "k", x: { aggregate: "count" } });
     expect(count.data.series[0].values![0]).toMatchObject({ y: 2, mark: { fields: { k: "A", _count: 2 } } });
   });
@@ -465,7 +465,149 @@ describe("terminal chart semantics", () => {
     const out = make("Bar Table", [{ k: "A", v: 1 }, { k: "B", v: 2 }, { k: "A", v: 3 }],
       { y: "k", x: { field: "v", aggregate: "count" } });
     expect(out.x_axis?.tick_labels).toEqual(["A (67%)", "B (33%)"]);
-    expect(out.data.series[0].values![0]).toMatchObject({ y: 2, mark: { fields: { k: "A", v: 2 } } });
+    expect(out.data.series[0].values![0]).toMatchObject({ y: 2, mark: { fields: { k: "A", v_count: 2 } } });
+  });
+
+  it("preserves category identities when counting the grouping field itself", () => {
+    const values = [{ k: "A" }, { k: "A" }, { k: "B" }, { k: "C" }];
+    const out = make("Bar Table", values, { y: "k", x: { field: "k", aggregate: "count" } });
+    expect(out.x_axis?.labels).toEqual(["A", "B", "C"]);
+    expect(out.x_axis?.tick_labels).toEqual(["A (50%)", "B (25%)", "C (25%)"]);
+    const pts = out.data.series[0].values!;
+    expect(pts.map(p => ({ x: p.x, y: p.y }))).toEqual([
+      { x: "A", y: 2 },
+      { x: "B", y: 1 },
+      { x: "C", y: 1 },
+    ]);
+    const ids = pts.map(p => p.mark?.id);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it("keeps distinct aggregates on the same source field independent of encoding key order", () => {
+    const values = [{ k: "A", v: 10 }, { k: "A", v: 30 }, { k: "B", v: 20 }];
+    const out1 = make("Bullet Chart", values, {
+      y: "k",
+      x: { field: "v", aggregate: "sum" },
+      goal: { field: "v", aggregate: "mean" },
+    });
+    const out2 = make("Bullet Chart", values, {
+      goal: { field: "v", aggregate: "mean" },
+      x: { field: "v", aggregate: "sum" },
+      y: "k",
+    });
+    expect(JSON.stringify(out1)).toBe(JSON.stringify(out2));
+    expect(out1.references).toEqual([
+      { axis: "y", category: "A", value: 20 },
+      { axis: "y", category: "B", value: 20 },
+    ]);
+    const barValues = new Map(
+      out1.data.series.flatMap(s => s.values!).filter(p => p.y > 0).map(p => [p.x, p.y]),
+    );
+    expect(barValues.get("A")).toBe(40);
+    expect(barValues.get("B")).toBe(20);
+  });
+
+  it("does not fabricate zero measurements or attained goals from missing values", () => {
+    // Bullet: missing target gets neutral status, never green Meets target.
+    const bullet = make(
+      "Bullet Chart",
+      [{ metric: "Quota", sales: 10, target: 15 }, { metric: "Sales", sales: 13, target: null }],
+      { y: "metric", x: "sales", target: "target" },
+    );
+    const seriesByName = new Map(bullet.data.series.map(s => [s.name, s]));
+    expect(seriesByName.has("Meets target")).toBe(false);
+    expect(seriesByName.get("Below target")?.values?.find(p => p.x === "Quota")?.y).toBe(10);
+    expect(seriesByName.get("No target")?.color).toBe("#7f8c8d");
+    expect(seriesByName.get("No target")?.values?.find(p => p.x === "Sales")?.y).toBe(13);
+
+    // Ranged Dot: null Women value is omitted rather than coerced to 0, and a sole Men value draws ○.
+    const rangedNull = make(
+      "Ranged Dot Plot",
+      [
+        { role: "Complete", group: "Men", pay: 40 },
+        { role: "Complete", group: "Women", pay: 35 },
+        { role: "NullSecond", group: "Men", pay: 30 },
+        { role: "NullSecond", group: "Women", pay: null },
+        { role: "OnlyFirst", group: "Men", pay: 15 },
+      ],
+      { y: "role", x: "pay", color: "group" },
+    );
+    const pts = new Map(rangedNull.data.series[0].values!.map(p => [p.x, p]));
+    expect(pts.get("NullSecond")).toMatchObject({
+      y0: 30,
+      y: 30,
+      start_symbol: "○",
+      end_symbol: "○",
+      mark: { fields: { role: "NullSecond", Men: 30 } },
+    });
+    expect(pts.get("OnlyFirst")).toMatchObject({
+      y0: 15,
+      y: 15,
+      start_symbol: "○",
+      end_symbol: "○",
+      mark: { fields: { role: "OnlyFirst", Men: 15 } },
+    });
+
+    // Boxplot: [10, 20, 30, null] ignores null and computes median 20.
+    const box = make(
+      "Boxplot",
+      [{ g: "A", v: 10 }, { g: "A", v: 20 }, { g: "A", v: 30 }, { g: "A", v: null }, { g: "A", v: "" }],
+      { x: "g", y: "v" },
+    );
+    expect(box.data.series[0].values![0]).toMatchObject({
+      x: "A",
+      low: 10,
+      y0: 15,
+      mid: 20,
+      y: 25,
+      high: 30,
+    });
+  });
+
+  it("preserves per-color-group contributions in Bar Table and declines non-additive mixed groups", () => {
+    const values = [
+      { Category: "A", Region: "East", Value: 10 },
+      { Category: "A", Region: "West", Value: 90 },
+      { Category: "B", Region: "West", Value: 20 },
+    ];
+    const out = assembleNtcharts({
+      data: { values },
+      semantic_types: { Value: "Amount" },
+      chart_spec: {
+        chartType: "Bar Table",
+        encodings: { y: "Category", x: "Value", color: "Region" } as any,
+      },
+    });
+    expect(out.options?.stacked).toBe(true);
+    expect(out.x_axis?.labels).toEqual(["A", "B"]);
+    expect(out.x_axis?.tick_labels).toEqual(["A (83%)", "B (17%)"]);
+    const east = out.data.series.find(s => s.name === "East")!;
+    const west = out.data.series.find(s => s.name === "West")!;
+    expect(east.values!.map(p => ({ x: p.x, y: p.y }))).toEqual([
+      { x: "A", y: 10 },
+      { x: "B", y: 0 },
+    ]);
+    expect(west.values!.map(p => ({ x: p.x, y: p.y }))).toEqual([
+      { x: "A", y: 90 },
+      { x: "B", y: 20 },
+    ]);
+
+    // Also works when Value is untyped Number (one row per Category × Region).
+    const untyped = make("Bar Table", values, { y: "Category", x: "Value", color: "Region" });
+    expect(untyped.options?.stacked).toBe(true);
+    expect(untyped.data.series.find(s => s.name === "East")!.values![0].y).toBe(10);
+    expect(untyped.data.series.find(s => s.name === "West")!.values![0].y).toBe(90);
+
+    expect(() =>
+      assembleNtcharts({
+        data: { values },
+        semantic_types: { Value: { semanticType: "Temperature", unit: "C" } },
+        chart_spec: {
+          chartType: "Bar Table",
+          encodings: { y: { field: "Category" }, x: { field: "Value" }, color: { field: "Region" } },
+        },
+      }),
+    ).toThrow(/non-additive/);
   });
 
   it("keeps omitted rows in the share denominator", () => {

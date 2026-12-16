@@ -2,6 +2,7 @@ import type { ChartTemplateDef } from "flint-chart/core";
 import { detectBandedAxisFromSemantics } from "flint-chart/core";
 import { resolveHeatmapColorScale } from "../colormap.js";
 import type { NtInstantiateContext } from "../assemble.js";
+import { finiteNumber } from "../numbers.js";
 
 export const ntHeatmapDef: ChartTemplateDef = {
   chart: "Heatmap",
@@ -36,12 +37,14 @@ export const ntHeatmapDef: ChartTemplateDef = {
     const yi = new Map(yLabels.map((l, i) => [l, i]));
 
     const zField = cs.color!.field;
-    const cells = table.map((row) => ({
-      mark: ctx.mark(row),
-      x: xi.get(String(row[cs.x!.field]))!,
-      y: yi.get(String(row[cs.y!.field]))!,
-      z: Number(row[zField]),
-    }));
+    const cells = table
+      .map((row) => ({
+        mark: ctx.mark(row),
+        x: xi.get(String(row[cs.x!.field]))!,
+        y: yi.get(String(row[cs.y!.field]))!,
+        z: finiteNumber(row[zField]),
+      }))
+      .filter((c) => Number.isFinite(c.z));
     const zs = cells.map((c) => c.z);
     const scale = resolveHeatmapColorScale(cs.color, ctx.encodings?.color, zs);
     emit.heat = {

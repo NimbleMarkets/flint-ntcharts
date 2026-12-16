@@ -6,6 +6,7 @@ import { bandTicks, categoryKey, categoryLabels, categoryOrder, combine, combine
 import { groupMark } from "../marks.js";
 import { barSlots } from "../ticks.js";
 import type { NtInstantiateContext } from "../assemble.js";
+import { finiteNumber } from "../numbers.js";
 import type { NtMark } from "../types.js";
 
 type Row = Record<string, unknown>;
@@ -82,7 +83,7 @@ export const ntGroupedBarChartDef: ChartTemplateDef = {
 
     const op = combineOp(valCS, encodings[valAxis]?.aggregate);
     const measure = (rows: Row[]) => {
-      const vs = rows.map((r) => Number(r[valCS.field])).filter(Number.isFinite);
+      const vs = rows.map((r) => finiteNumber(r[valCS.field])).filter(Number.isFinite);
       return vs.length ? combine(vs, op) : 0;
     };
     const keys = categoryOrder(table, catCS, encodings[catAxis], measure);

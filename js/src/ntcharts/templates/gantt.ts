@@ -2,6 +2,7 @@ import type { ChartTemplateDef } from "flint-chart/core";
 import { isTimeSeriesType } from "flint-chart/core";
 import { colorsForCategories } from "../colormap.js";
 import { toMs } from "../temporal.js";
+import { finiteNumber } from "../numbers.js";
 import type { NtInstantiateContext } from "../assemble.js";
 import type { NtDataPoint, NtFormat, NtSeries } from "../types.js";
 
@@ -9,7 +10,7 @@ const discrete = (t: string | undefined) => t === "nominal" || t === "ordinal";
 
 function parseEndpoint(v: unknown, temporal: boolean): number {
   if (v == null) return NaN;
-  if (!temporal) return Number(v);
+  if (!temporal) return finiteNumber(v);
   if (typeof v === "number") return Math.abs(v) < 1e11 ? v * 1000 : v;
   return toMs(v);
 }

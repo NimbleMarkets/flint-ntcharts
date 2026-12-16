@@ -3,6 +3,7 @@ import { resolveChannelSemantics, computePaddedDomain } from "flint-chart/core";
 import type { ChartTemplateDef } from "flint-chart/core";
 import type { NtInstantiateContext } from "../assemble.js";
 import { formatSpecToNt } from "../format.js";
+import { finiteNumber } from "../numbers.js";
 
 // Matches Flint's Chart.js Combo Chart contract. No secondaryY extension:
 // x names categories, y supplies bars, lineField selects the right-hand line.
@@ -25,7 +26,7 @@ export const ntComboChartDef: ChartTemplateDef = {
     // numeric threshold; explicit lineField wins when that field exists.
     const numeric = (field: string) => {
       const values = table.map(r => r[field]).filter(v => v != null && v !== "");
-      return values.length > 0 && values.filter(v => Number.isFinite(Number(v))).length / values.length >= .9;
+      return values.length > 0 && values.filter(v => Number.isFinite(finiteNumber(v))).length / values.length >= .9;
     };
     const lineField = typeof props?.lineField === "string" && props.lineField in table[0]
       ? props.lineField
@@ -38,8 +39,8 @@ export const ntComboChartDef: ChartTemplateDef = {
       const sums = new Map<string, number>();
       let invalid = 0;
       for (const row of table) {
-        if (row[x] == null || row[field] == null) continue;
-        const value = Number(row[field]);
+        if (row[x] == null || row[field] == null || (typeof row[field] === "string" && row[field].trim() === "")) continue;
+        const value = finiteNumber(row[field]);
         if (!Number.isFinite(value)) { invalid++; continue; }
         const key = String(row[x]);
         const sum = (sums.get(key) ?? 0) + value;

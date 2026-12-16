@@ -374,10 +374,17 @@ func TestSanitizeKeepsABottomLegendAtTheBottom(t *testing.T) {
 }
 
 func TestRejectMisleadingRaster(t *testing.T) {
-	bump := []byte(`{"chart_spec":{"chartType":"Bump Chart"}}`)
 	line := []byte(`{"xAxis":{"type":"time"},"yAxis":{"type":"value"},"series":[{"type":"line","data":[[1,2],[2,1]]}]}`)
-	if _, err := RenderFlint(bump, line, 640, 360); !errors.Is(err, ErrUnsupported) {
-		t.Fatalf("bump: %v", err)
+	for name, doc := range map[string]string{
+		"bump":             `{"chart_spec":{"chartType":"Bump Chart"}}`,
+		"bump-shorthand":   `{"chart_spec":{"chartType":"Bump Chart","encodings":{"x":"Games","y":"Rank","color":"Country"}}}`,
+		"bump-transformed": `{"chart_spec":{"chartType":"Line Chart","chartProperties":{"transform":{"chartType":"Bump Chart"}},"encodings":{"x":"Games","y":"Rank","color":"Country"}}}`,
+		"reverse-y-mixed":  `{"chart_spec":{"chartType":"Line Chart","encodings":{"x":"Games","y":{"field":"Rank","reverse":true}}}}`,
+		"reverse-x-mixed":  `{"chart_spec":{"chartType":"Line Chart","encodings":{"x":{"field":"Rank","reverse":true},"y":"Games"}}}`,
+	} {
+		if _, err := RenderFlint([]byte(doc), line, 640, 360); !errors.Is(err, ErrUnsupported) {
+			t.Fatalf("%s: got %v, want ErrUnsupported", name, err)
+		}
 	}
 	gantt := []byte(`{"yAxis":{"type":"category"},"series":[{"type":"bar","stack":"gantt","data":[1704067200000]}]}`)
 	if _, err := Render(gantt, 640, 360); !errors.Is(err, ErrUnsupported) {

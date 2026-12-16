@@ -6,6 +6,7 @@ import { toMs } from "../temporal.js";
 import type { NtInstantiateContext } from "../assemble.js";
 import { pinFittedYDomain, pinZeroBaseline } from "../domain.js";
 import { regularDates } from "../cadence.js";
+import { finiteNumber } from "../numbers.js";
 
 export const ntLineChartDef: ChartTemplateDef = {
   chart: "Line Chart",
@@ -53,8 +54,8 @@ export const ntLineChartDef: ChartTemplateDef = {
     const xField = cs.x!.field;
     emit.data.series = splitSeries(table, cs, (row) => ({
       ...(ctx.wantsMarks ? { mark: ctx.mark(row) } : {}),
-      x: temporal ? toMs(row[xField]) : Number(row[xField]),
-      y: Number(row[cs.y!.field]),
+      x: temporal ? toMs(row[xField]) : finiteNumber(row[xField]),
+      y: finiteNumber(row[cs.y!.field]),
     }), ctx.encodings);
 
     // ntcharts' timeserieslinechart/linechart assume chronological push

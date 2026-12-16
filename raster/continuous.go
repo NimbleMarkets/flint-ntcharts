@@ -472,3 +472,18 @@ func unsupportedCategoryY(option []byte) string {
 	}
 	return ""
 }
+
+// invertedValueY reports whether the ECharts option requests an inverted value
+// Y axis (e.g. descending ranks or reversed measures), which go-analyze ignores.
+func invertedValueY(option []byte) bool {
+	var o map[string]any
+	if json.Unmarshal(option, &o) != nil {
+		return false
+	}
+	y := soleAxis(o["yAxis"])
+	if inv, _ := y["inverse"].(bool); !inv {
+		return false
+	}
+	t, _ := y["type"].(string)
+	return t == "" || t == "value"
+}

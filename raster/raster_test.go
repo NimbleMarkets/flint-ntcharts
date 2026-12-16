@@ -383,4 +383,8 @@ func TestRejectMisleadingRaster(t *testing.T) {
 	if _, err := Render(gantt, 640, 360); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("gantt: %v", err)
 	}
+	invY := []byte(`{"xAxis":{"type":"category","data":["A","B"]},"yAxis":{"type":"value","inverse":true},"series":[{"type":"line","data":[1,2]}]}`)
+	if _, err := Render(invY, 640, 360); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("inverted value yAxis: %v", err)
+	}
 }

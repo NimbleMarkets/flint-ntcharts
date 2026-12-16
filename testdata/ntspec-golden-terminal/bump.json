@@ -146,6 +146,7 @@
   },
   "options": {
     "show_legend": true,
+    "nice_ticks": true,
     "legend_position": "series-end"
   },
   "_frame": {

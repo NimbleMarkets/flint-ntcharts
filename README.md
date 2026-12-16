@@ -149,7 +149,7 @@ show with [`ntpicture.Picture`](https://github.com/NimbleTerminal/ntpicture):
 ```go
 res, err := runner.CompileResult(ctx, input, envelope.WithRenderer("raster"))
 // res.ECharts is the option; res.Spec is nil
-img, err := raster.Render(res.ECharts, 800, 500)
+img, err := raster.RenderFlint(input, res.ECharts, 800, 500)
 if errors.Is(err, raster.ErrBlank) || errors.Is(err, raster.ErrUnsupported) { /* use the text renderer */ }
 ```
 

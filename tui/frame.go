@@ -422,7 +422,7 @@ func legendRows(s spec.Spec, w int) []string {
 		if ser.Name == "" || strings.HasPrefix(ser.Name, "__") || last[ser.Name] != i {
 			continue
 		}
-		if len(series) == 1 && len(ser.Values) > 0 {
+		if len(series) == 1 && len(ser.Values) > 0 && w >= 9 {
 			p := ser.Values[0]
 			from, to, paired := strings.Cut(ser.Name, " → ")
 			if paired && p.StartSymbol != "" && p.EndSymbol != "" {
@@ -452,6 +452,9 @@ func legendRows(s spec.Spec, w int) []string {
 	var rows []string
 	row := ""
 	for i, e := range entries {
+		if ansi.StringWidth(e) > w {
+			e = ansi.Truncate(e, w, "…")
+		}
 		next := e
 		if row != "" {
 			next = row + "   " + e

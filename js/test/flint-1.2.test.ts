@@ -290,6 +290,7 @@ describe("Flint 1.2 capabilities", () => {
     } as any);
     expect(bump.type).toBe("line");
     expect(bump.y_axis?.reverse).toBe(true);
+    expect(bump.options?.nice_ticks).toBe(true);
     expect([bump.y_axis?.min, bump.y_axis?.max]).toEqual([1, 2]);
 
     const wf = assembleNtcharts({
@@ -392,7 +393,13 @@ describe("Flint 1.2 capabilities", () => {
       chart_spec: { chartType: "Ranged Dot Plot", encodings: { y: "dept", x: "score", color: "yr" } },
     } as any);
     expect(rangedDot.options?.orientation).toBe("horizontal");
-    expect(rangedDot.data.series[0].values?.[0]).toMatchObject({ y0: 62, y: 88, start_symbol: "○", end_symbol: "•" });
+    expect(rangedDot.data.series[0].values?.[0]).toMatchObject({
+      y0: 62,
+      y: 88,
+      start_symbol: "○",
+      end_symbol: "•",
+      mark: { fields: { dept: "Eng", "2020": 62, "2025": 88 } },
+    });
     expect((rangedDot._warnings ?? []).map((w) => w.code)).not.toContain("chart-type-approximated");
   });
 });

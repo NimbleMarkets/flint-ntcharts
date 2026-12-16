@@ -1,3 +1,4 @@
+import { groupMark } from "../marks.js";
 import type { ChartTemplateDef } from "flint-chart/core";
 import { detectBandedAxisFromSemantics } from "flint-chart/core";
 import { categoryKey, categoryLabels, categoryOrder, bandTicks } from "../bands.js";
@@ -55,7 +56,8 @@ export const ntRangedDotPlotDef: ChartTemplateDef = {
       if (byCat.has(k)) byCat.get(k)!.push(row);
     }
 
-    const colorCS = cs.color && discrete(cs.color.type) ? cs.color : undefined;
+    const distinctColors = cs.color ? new Set(table.map((r) => r[cs.color!.field]).filter((v) => v != null).map(String)).size : 0;
+    const colorCS = cs.color && (discrete(cs.color.type) || (distinctColors >= 2 && distinctColors <= 8)) ? cs.color : undefined;
     const colorOrder: string[] = [];
     if (colorCS) {
       for (const v of colorCS.ordinalSortOrder ?? []) {
@@ -87,13 +89,26 @@ export const ntRangedDotPlotDef: ChartTemplateDef = {
       }
       const y0 = Number(startRow[valCS.field]);
       const y = Number(endRow[valCS.field]);
+      const catVal = startRow[catCS.field] ?? k;
+      const mark = rows.length === 1
+        ? ctx.mark(rows[0])
+        : colorCS && colorOrder.length >= 2 && startRow !== endRow
+          ? groupMark(
+              {
+                [catCS.field]: catVal,
+                [String(startRow[colorCS.field])]: y0,
+                [String(endRow[colorCS.field])]: y,
+              },
+              [catCS.field],
+            )
+          : groupMark({ [catCS.field]: catVal, min: Math.min(y0, y), max: Math.max(y0, y) }, [catCS.field]);
       values.push({
         x: k,
         y0,
         y,
         start_symbol: "○",
         end_symbol: "•",
-        mark: ctx.mark(endRow),
+        ...(mark ? { mark } : {}),
       });
     }
 

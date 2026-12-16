@@ -14,6 +14,13 @@ export const ntBulletChartDef: ChartTemplateDef = {
   template: { mark: "bar" },
   channels: ["y", "x", "goal", "color", "column", "row"],
   markCognitiveChannel: "length",
+  normalizeEncodings: (enc: any) => {
+    if (enc?.target) {
+      const { target, ...rest } = enc;
+      return { ...rest, goal: rest.goal ?? target };
+    }
+    return enc;
+  },
   declareLayoutMode: () => ({ axisFlags: { y: { banded: true } } }),
   instantiate: (_spec: any, rawCtx: any) => {
     const ctx = rawCtx as NtInstantiateContext;

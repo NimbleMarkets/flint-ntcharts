@@ -177,4 +177,11 @@ func TestRangeLegendIdentifiesBothEndpoints(t *testing.T) {
 	if got := ansi.Strip(strings.Join(legendRows(s, 44), "")); got != "○ Men → • Women" {
 		t.Fatalf("legend %q", got)
 	}
+	for _, w := range []int{8, 6, 4} {
+		for _, r := range legendRows(s, w) {
+			if ansi.StringWidth(r) > w || r == "" {
+				t.Fatalf("w=%d: legend row %q exceeded width or emitted empty row", w, r)
+			}
+		}
+	}
 }

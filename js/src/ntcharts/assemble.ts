@@ -244,8 +244,6 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   applyReversedAxes(emit, channelSemantics);
   applyChannelDisplayAndAxes(emit, encodings, channelSemantics, input.field_display_names);
   terminalStyle(emit, input.chart_spec.chartProperties, themeProfile);
-  // Rounding pinned ranks outwards adds a fictitious rank zero on short plots.
-  if (template.chart === "Bump Chart" && emit.options) delete emit.options.nice_ticks;
   applyLogScale(emit, input.chart_spec.chartProperties, channelSemantics, warn);
   fitNumericXAxis(emit, input.chart_spec.chartProperties, channelSemantics, overflow.filteredData);
   const frame = applyEditorialAndUpdates(emit, input, themeProfile, warn);

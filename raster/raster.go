@@ -41,11 +41,23 @@ var ErrUnsupported = errors.New("raster: go-analyze cannot faithfully draw this 
 func RenderFlint(input, option []byte, w, h int) (image.Image, error) {
 	var doc struct {
 		ChartSpec struct {
-			ChartType string `json:"chartType"`
+			ChartType       string `json:"chartType"`
+			ChartProperties struct {
+				Transform struct {
+					ChartType string `json:"chartType"`
+				} `json:"transform"`
+			} `json:"chartProperties"`
+			Encodings struct {
+				Y struct {
+					Reverse bool `json:"reverse"`
+				} `json:"y"`
+			} `json:"encodings"`
 		} `json:"chart_spec"`
 	}
-	if json.Unmarshal(input, &doc) == nil && doc.ChartSpec.ChartType == "Bump Chart" {
-		return nil, fmt.Errorf("%w: descending rank axis", ErrUnsupported)
+	if json.Unmarshal(input, &doc) == nil {
+		if doc.ChartSpec.ChartType == "Bump Chart" || doc.ChartSpec.ChartProperties.Transform.ChartType == "Bump Chart" || doc.ChartSpec.Encodings.Y.Reverse {
+			return nil, fmt.Errorf("%w: descending rank axis", ErrUnsupported)
+		}
 	}
 	return Render(option, w, h)
 }
@@ -55,6 +67,9 @@ func RenderFlint(input, option []byte, w, h int) (image.Image, error) {
 func Render(option []byte, w, h int) (image.Image, error) {
 	if reason := unsupportedCategoryY(option); reason != "" {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupported, reason)
+	}
+	if invertedValueY(option) {
+		return nil, fmt.Errorf("%w: descending value axis", ErrUnsupported)
 	}
 	if pathOnContinuousX(option) {
 		return nil, fmt.Errorf("%w: a path whose X goes back and forth", ErrUnsupported)

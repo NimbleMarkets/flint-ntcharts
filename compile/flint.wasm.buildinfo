@@ -1,5 +1,5 @@
 javy: javy 9.1.0
 flint-chart: 1.2.1
-bundle-sha256: 18a8affce74cacef1bc176f18283052a808eab40f736a160dadafe279866c62d
-bundle-bytes: 1272146
-wasm-sha256: 75e929006ce77fd6d099ba343c13d23ba8619bed35ddff84e2429789fac0eb9a
+bundle-sha256: 01ac38dc513550667730e955944abb1ce3093f64c5832b5babac55d6c6442d5d
+bundle-bytes: 1272900
+wasm-sha256: faf4f5f5df0b24f75c6da7596e9a8aa84c580b63bfdc64c17812eb2090b1365d

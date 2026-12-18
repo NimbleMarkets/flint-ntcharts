@@ -82,5 +82,5 @@ nimbleterminal.dev/booba v0.14.0 h1:QYT9CPLdOLF0tidBwqo16GfpbOL85BkDLoYtBkaVE/I=
 nimbleterminal.dev/booba v0.14.0/go.mod h1:fNy4Ecj4uP0zc0xLOiAoFaSu2nX8lDL5eUXNsgrie0o=
 nimbleterminal.dev/ntpicture v0.3.1 h1:iWMJy0kYa1jb6681kFIkybEoWazHMzH09CEZAsxH/G4=
 nimbleterminal.dev/ntpicture v0.3.1/go.mod h1:maBQxAMLnPM6fP+vvjHqK4eSMJJTubpbx16C2hqdClI=
-nimbleterminal.dev/ntshim v0.6.1 h1:GYAop8H4nvIE2TJY1uberJuVRtyiqu+GD3pXdZtIGpk=
-nimbleterminal.dev/ntshim v0.6.1/go.mod h1:YGqe4ToSJoMe1aa8yFsR9vvc5Qdycjok2/pUg79q3/Q=
+nimbleterminal.dev/ntshim v0.7.0 h1:c0LkWEXsZ4DqtnPxhAW4MjhRkYOac1S01RamZ8Crh28=
+nimbleterminal.dev/ntshim v0.7.0/go.mod h1:Oo7VfSiNywfhZDfsJLucQaSTE6/DDxq6vlLJRz3Chnk=

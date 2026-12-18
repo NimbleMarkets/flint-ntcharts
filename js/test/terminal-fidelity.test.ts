@@ -316,6 +316,33 @@ describe("dates on a line chart's X axis", () => {
     expect(draw(daily).type).toBe("timeseries");
   });
 
+  // A slot is named to the minute, or to the day at midnight. Points closer
+  // together than that, or a series that repeats a date, would share a slot.
+  it("keep a time axis when points are closer together than a slot's name", () => {
+    const trades = [{ d: "2020-12-28T13:00:00.099Z", v: 1 }, { d: "2020-12-28T13:00:00.108Z", v: 2 }];
+    expect(draw(trades).type).toBe("timeseries");
+    const seconds = [0, 1, 2, 3].map((s) => ({ d: `2020-12-28T00:00:0${s}Z`, v: s }));
+    expect(draw(seconds).type).toBe("timeseries");
+    expect(draw(seconds).data.series[0].values).toHaveLength(4);
+    // Each series has one point, but the two are not at one time.
+    const apart = [{ d: "2020-12-28T13:00:00.099Z", v: 1, g: "bid" }, { d: "2020-12-28T13:00:00.108Z", v: 2, g: "ask" }];
+    const out = assembleNtcharts(chart("Line Chart", apart, { x: { field: "d" }, y: { field: "v" }, color: { field: "g" } }, { d: "Date", v: "Quantity", g: "Category" }));
+    expect(out.type).toBe("timeseries");
+  });
+
+  it("keep a time axis when a series repeats a date", () => {
+    const repeated = [...months, { d: "2026-02-01", v: 9 }];
+    expect(draw(repeated).type).toBe("timeseries");
+    expect(draw(repeated).data.series[0].values).toHaveLength(5);
+  });
+
+  it("put series that share their dates on date slots", () => {
+    const two = ["a", "b"].flatMap((g) => months.map((m) => ({ ...m, g })));
+    const out = assembleNtcharts(chart("Line Chart", two, { x: { field: "d" }, y: { field: "v" }, color: { field: "g" } }, { d: "Date", v: "Quantity", g: "Category" }));
+    expect(out.x_axis).toMatchObject({ type: "category", labels: months.map((m) => m.d) });
+    expect(out.data.series.map((s) => s.values!.length)).toEqual([4, 4]);
+  });
+
   it("recognise yearly, monthly and fixed-step cadences", () => {
     expect(regularDates(["2020-01-01", "2021-01-01", "2022-01-01"])).toHaveLength(3);
     expect(regularDates(["2020-01-01", "2020-04-01", "2020-07-01"])).toHaveLength(3);

@@ -8,6 +8,24 @@ import { pinFittedYDomain, pinZeroBaseline } from "../domain.js";
 import { regularDates } from "../cadence.js";
 import { finiteNumber } from "../numbers.js";
 
+// seriesRepeatSlot says whether a series would have two points in one date
+// slot. Rows go to series as categorySeries splits them: by the colour
+// channel, else the group or detail channel, and by facet.
+function seriesRepeatSlot(ctx: NtInstantiateContext, field: string, slot: (v: unknown) => string): boolean {
+  const cs = ctx.channelSemantics;
+  const by = cs.color ?? cs.group ?? cs.detail;
+  const fields = [by && by.type !== "quantitative" ? by.field : undefined, cs.column?.field, cs.row?.field]
+    .filter((f): f is string => !!f);
+  const seen = new Set<string>();
+  for (const row of ctx.table) {
+    if (row[field] == null) continue;
+    const id = JSON.stringify([...fields.map((f) => String(row[f])), slot(row[field])]);
+    if (seen.has(id)) return true;
+    seen.add(id);
+  }
+  return false;
+}
+
 export const ntLineChartDef: ChartTemplateDef = {
   chart: "Line Chart",
   template: { mark: "line" },
@@ -23,11 +41,15 @@ export const ntLineChartDef: ChartTemplateDef = {
     if (x0?.type === "temporal") {
       const values = ctx.table.map((r) => r[x0.field]);
       const dates = values.every((v) => v == null || Number.isFinite(toMs(v))) ? regularDates(values.filter((v) => v != null)) : undefined;
-      if (dates && dates.length <= Math.floor((ctx.emit.width - Y_LABEL_ROOM) / 2)) {
-        const key = (v: unknown) => {
-          const iso = new Date(toMs(v)).toISOString();
-          return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : iso.slice(0, 16);
-        };
+      const key = (v: unknown) => {
+        const iso = new Date(toMs(v)).toISOString();
+        return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : iso.slice(0, 16);
+      };
+      // A slot is named to the minute, or to the day. Dates closer together
+      // than that, or a series with two points on one date, would share a
+      // slot; they keep the time axis, which draws them all.
+      if (dates && dates.length <= Math.floor((ctx.emit.width - Y_LABEL_ROOM) / 2)
+        && new Set(dates.map(key)).size === dates.length && !seriesRepeatSlot(ctx, x0.field, key)) {
         const table = ctx.table.map((r) => (r[x0.field] == null ? r : { ...r, [x0.field]: key(r[x0.field]) }));
         ctx = { ...ctx, table, channelSemantics: { ...ctx.channelSemantics, x: { ...x0, type: "ordinal", ordinalSortOrder: dates.map(key) } } };
       }

@@ -122,6 +122,66 @@ function resolveSemanticsSafe(
   return (resolveChannelSemantics as any)(encodings, data, semanticTypes, convertedData, { chartType });
 }
 
+function sameVersionValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a instanceof Date || b instanceof Date) {
+    const ta = a instanceof Date ? a.getTime() : Date.parse(String(a));
+    const tb = b instanceof Date ? b.getTime() : Date.parse(String(b));
+    return Number.isFinite(ta) && ta === tb;
+  }
+  return a != null && b != null && String(a) === String(b);
+}
+
+// Terminal charts have no filter-controls switcher for options.versionFields.
+// When an unencoded version field has multiple distinct values in the data,
+// narrow to its first non-null value (matching upstream filterControls'
+// default values[0] selection) so versions are never mixed or re-aggregated
+// across charts, while preserving the field in aggregated mark identities.
+function narrowVersionFields(
+  encodings: Record<string, any>,
+  rows: Record<string, unknown>[],
+  versionFields: readonly string[],
+  warn: (w: ChartWarning) => void,
+): Record<string, unknown>[] {
+  if (!versionFields.length || !rows.length) return rows;
+  const encoded = new Set<string>();
+  for (const enc of Object.values(encodings)) {
+    const list = Array.isArray(enc) ? enc : [enc];
+    for (const entry of list) {
+      const f = typeof entry === "string" ? entry : entry?.field;
+      if (f) encoded.add(f);
+    }
+  }
+  let current = rows;
+  const seenFields = new Set<string>();
+  for (const field of versionFields) {
+    if (!field || seenFields.has(field) || encoded.has(field)) continue;
+    seenFields.add(field);
+    const distinct: unknown[] = [];
+    let hasNull = false;
+    for (const row of current) {
+      const v = row[field];
+      if (v == null) {
+        hasNull = true;
+        continue;
+      }
+      if (!distinct.some((d) => sameVersionValue(d, v))) distinct.push(v);
+    }
+    if (distinct.length === 0) continue;
+    if (distinct.length === 1 && !hasNull) continue;
+    const chosen = distinct[0];
+    const totalVersions = distinct.length + (hasNull ? 1 : 0);
+    current = current.filter((row) => sameVersionValue(row[field], chosen));
+    warn({
+      severity: "warning",
+      code: "version-filtered",
+      field,
+      message: `showing ${field} = ${String(chosen)} (1 of ${totalVersions} versions); terminal charts cannot switch options.versionFields`,
+    } as ChartWarning);
+  }
+  return current;
+}
+
 export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   const warnings: ChartWarning[] = [];
   const warn = (w: ChartWarning) => warnings.push(w);
@@ -138,6 +198,7 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   }
   const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, rawEncs as Record<string, any>);
   const rawData: Record<string, unknown>[] = (input.data as any).values ?? [];
+  const versionFields = input.options?.versionFields ?? [];
   const locale = checkLocaleOption(input.options?.locale, warn);
 
   // Sizes: interpreted in CELLS throughout.
@@ -147,7 +208,7 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
 
   // PRE-PHASE
   const normalized = normalizeStaticSeries(rawEncs, rawData, semanticTypes, chartType);
-  let data = normalized.data;
+  let data = narrowVersionFields(normalized.encodings, normalized.data, versionFields, warn);
 
   // Preliminary typing so transform/overrides see resolved types.
   const prelimConverted = convertTemporalData(data, semanticTypes);
@@ -167,8 +228,8 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
   const composed = applyEncodingOverrides(template, transformed.encodings, input.chart_spec.chartProperties);
   // A third argument lets a terminal template say what it changed.
   const encodings = (template.normalizeEncodings as any)?.(composed, data, warn) ?? composed;
-  const aggFields = aggregateFieldMap(encodings);
-  data = applyAggregationShim(encodings, data);
+  const aggFields = aggregateFieldMap(encodings, versionFields);
+  data = applyAggregationShim(encodings, data, versionFields);
 
   // PHASE 0: semantics + zero.
   const convertedData = convertTemporalData(data, semanticTypes);
@@ -253,7 +314,7 @@ export function assembleNtcharts(input: ChartAssemblyInput): NtSpecOut {
     chartProperties: input.chart_spec.chartProperties, canvasSize: baseSize,
     chartType: template.chart, emit, warn, ntFormatX, ntFormatY, semanticTypes,
     // An aggregated mark is identified by what it groups, not by its value.
-    mark: markResolver(data, convertedData, aggregationGroupFields(encodings)),
+    mark: markResolver(data, convertedData, aggregationGroupFields(encodings, versionFields)),
     wantsMarks: Boolean((input as any).interaction_spec || input.updates?.length),
   };
   const themeProfile = resolveThemeProfile((input as any).theme_spec, input.chart_spec.chrome, warn);

@@ -4,10 +4,14 @@
 // upstream release exports them, delete this module and import instead.
 //
 // Deviations (intentionally not shimmed / not implemented here):
-//   - normalizeChartProperties is NOT shimmed. `chart_spec.chartProperties`
-//     passes through this backend unvalidated: property-driven overrides
-//     that upstream applies from normalized chartProperties (e.g.
-//     includeZero_x, logScale_x) are NOT applied by assembleNtcharts.
+//   - normalizeChartProperties is NOT shimmed: `chart_spec.chartProperties`
+//     is not pre-validated or canonicalized through upstream's unexported
+//     normalizer. Instead, `assembleNtcharts` (`applyAxisProperties` in
+//     `assemble.ts`) and individual templates read the supported properties
+//     directly (`includeZero_x`, `includeZero_y`, `logScale_x`, `logScale_y`,
+//     `orientation`, `candleStyle`, `labelStride`, `valueLabels`, `legend`,
+//     `lineField`, `binCount`, `bandwidth`, etc.) and emit warnings when an
+//     axis or chart type cannot honor one.
 //   - computeMinSubplotDimensions is out of scope (facet layout is not
 //     supported by this terminal backend) and intentionally unimplemented.
 //   - decideColorMaps is intentionally unimplemented; superseded here by
@@ -54,15 +58,16 @@ const AGGS: Record<string, (vals: number[]) => number> = {
 
 // applyAggregationShim mirrors upstream core/aggregate.ts behavior: when any
 // encoding declares `aggregate`, group rows by every OTHER encoded field and
-// collapse each aggregate-encoded field with its function. Upstream ALSO
+// each version field present in the data, then collapse each aggregate-encoded
+// field with its function. Upstream ALSO
 // builds a fresh output row per group (`out.push(aggregated)` over a new
 // `{}`) rather than mutating the original row array, so that is not a
 // divergence — the real differences are:
 //
 //   - Row contents: like upstream, an aggregated row holds only the encoded
-//     fields: the grouping fields and the aggregates. A field no encoding
-//     names varies within a group, so no single value of it describes the
-//     aggregate.
+//     and version fields: the grouping fields and the aggregates. An unencoded
+//     field that is not a version varies within a group, so no single value of
+//     it describes the aggregate.
 //   - Derived-column contract: each aggregated channel writes into a distinct
 //     derived column (`${field}_${op}`, or `_count` for fieldless `count`,
 //     disambiguated with `_agg` if a grouping column already bears that name)
@@ -97,13 +102,14 @@ function sortedEncodingEntries(
 }
 
 // aggregateFieldMap maps each aggregate-bearing channel name to its distinct
-// derived output column name, guaranteeing no collision with grouping columns
-// and complete independence from encoding property order.
+// derived output column name, guaranteeing no collision with grouping or version
+// columns and complete independence from encoding property order.
 export function aggregateFieldMap(
   encodings: Record<string, ChartEncoding | undefined>,
+  versionFields: readonly string[] = [],
 ): Record<string, string> {
   const entries = sortedEncodingEntries(encodings);
-  const groupSet = new Set<string>();
+  const groupSet = new Set<string>(versionFields);
   for (const [, enc] of entries) {
     if (!(enc as any).aggregate && (enc as any).field) {
       groupSet.add((enc as any).field as string);
@@ -125,19 +131,24 @@ export function aggregateFieldMap(
 }
 
 // aggregationGroupFields returns the fields aggregated rows are grouped by,
-// or undefined when no encoding aggregates. Each aggregated row has a distinct
-// combination of them, so they identify it.
-export function aggregationGroupFields(encodings: Record<string, ChartEncoding | undefined>): string[] | undefined {
-  const aggMap = aggregateFieldMap(encodings);
+// including filter-version fields, or undefined when no encoding aggregates.
+// Each aggregated row has a distinct combination of them, so they identify it.
+export function aggregationGroupFields(
+  encodings: Record<string, ChartEncoding | undefined>, versionFields: readonly string[] = [],
+): string[] | undefined {
+  const aggMap = aggregateFieldMap(encodings, versionFields);
   if (Object.keys(aggMap).length === 0) return undefined;
   const entries = sortedEncodingEntries(encodings);
-  return [...new Set(entries.filter(([, e]) => !(e as any).aggregate && (e as any).field).map(([, e]) => (e as any).field as string))];
+  return [...new Set([
+    ...entries.filter(([, e]) => !(e as any).aggregate && (e as any).field).map(([, e]) => (e as any).field as string),
+    ...versionFields,
+  ])];
 }
 
 export function applyAggregationShim(
-  encodings: Record<string, ChartEncoding | undefined>, rows: Row[],
+  encodings: Record<string, ChartEncoding | undefined>, rows: Row[], versionFields: readonly string[] = [],
 ): Row[] {
-  const aggMap = aggregateFieldMap(encodings);
+  const aggMap = aggregateFieldMap(encodings, versionFields);
   const aggChannels = Object.keys(aggMap);
   if (aggChannels.length === 0) return rows;
   const entries = sortedEncodingEntries(encodings);
@@ -146,6 +157,12 @@ export function applyAggregationShim(
       .filter(([, e]) => !(e as any).aggregate && (e as any).field)
       .map(([, e]) => (e as any).field as string),
   )];
+  const seen = new Set(groupFields);
+  for (const field of versionFields) {
+    if (seen.has(field) || rows.length === 0 || !Object.prototype.hasOwnProperty.call(rows[0], field)) continue;
+    seen.add(field);
+    groupFields.push(field);
+  }
   const groups = new Map<string, Row[]>();
   for (const row of rows) {
     const key = JSON.stringify(groupFields.map((f) => row[f] ?? null));

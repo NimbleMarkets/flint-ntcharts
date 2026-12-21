@@ -20,9 +20,13 @@ type Warning struct {
 	Message  string `json:"message"`
 	Channel  string `json:"channel,omitempty"`
 	Field    string `json:"field,omitempty"`
+	Total    *int   `json:"total,omitempty"`
+	Shown    *int   `json:"shown,omitempty"`
+	Needed   *Size  `json:"needed,omitempty"`
+	Omitted  []any  `json:"omitted,omitempty"`
 }
 
-// Size mirrors the envelope's `size` field.
+// Size mirrors the envelope's `size` field and a warning's `needed` dimensions.
 type Size struct {
 	Width  int `json:"width"`
 	Height int `json:"height"`

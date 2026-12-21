@@ -85,7 +85,7 @@ func Parse(raw []byte) (spec.Spec, []Warning, error) {
 		env.Warnings = []Warning{}
 	}
 	if env.Spec == nil {
-		return spec.Spec{}, env.Warnings, nil
+		return spec.Spec{}, nil, fmt.Errorf("compile: envelope has no spec (raw: %.200s)", raw)
 	}
 	return *env.Spec, env.Warnings, nil
 }

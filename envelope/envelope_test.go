@@ -52,3 +52,14 @@ func TestParseGarbage(t *testing.T) {
 		t.Fatal("expected error for non-JSON")
 	}
 }
+
+func TestParseRejectsMissingSpec(t *testing.T) {
+	for _, raw := range []string{
+		`{"warnings":[],"size":{"width":1,"height":1}}`,
+		`{"spec":null,"warnings":[],"size":{"width":1,"height":1}}`,
+	} {
+		if _, _, err := Parse([]byte(raw)); err == nil {
+			t.Fatalf("Parse(%s): expected error when spec is missing", raw)
+		}
+	}
+}

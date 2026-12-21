@@ -30,13 +30,21 @@ type Runner struct {
 }
 
 // New compiles the embedded flint.wasm module and returns a Runner ready for
-// repeated Compile/CompileRaw calls.
+// repeated Compile/CompileRaw calls. ctx bounds one-time WASI and module
+// initialization only; canceling ctx after New returns does not close the
+// Runner (call Close when finished).
 func New(ctx context.Context) (*Runner, error) {
-	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithCloseOnContextDone(true))
-	wasi_snapshot_preview1.MustInstantiate(ctx, rt)
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("compile flint.wasm: %w", err)
+	}
+	rt := wazero.NewRuntimeWithConfig(context.Background(), wazero.NewRuntimeConfig().WithCloseOnContextDone(true))
+	if _, err := wasi_snapshot_preview1.Instantiate(ctx, rt); err != nil {
+		_ = rt.Close(context.Background())
+		return nil, fmt.Errorf("instantiate WASI: %w", err)
+	}
 	compiled, err := rt.CompileModule(ctx, flintWasm)
 	if err != nil {
-		rt.Close(ctx)
+		_ = rt.Close(context.Background())
 		return nil, fmt.Errorf("compile flint.wasm: %w", err)
 	}
 	return &Runner{runtime: rt, compiled: compiled}, nil
@@ -77,7 +85,7 @@ func (r *Runner) CompileRaw(ctx context.Context, input []byte, opts ...Option) (
 
 	mod, err := r.runtime.InstantiateModule(ctx, r.compiled, cfg)
 	if mod != nil {
-		defer mod.Close(ctx)
+		defer mod.Close(context.Background())
 	}
 	if err != nil {
 		var exitErr *sys.ExitError
@@ -109,10 +117,9 @@ type Warning = envelope.Warning
 // field. A wasm TRAP (an engine-level failure such as OOM) instead surfaces
 // as a process error from CompileRaw, with stderr attached.
 //
-// ctx is honored for cancellation: the underlying wazero runtime is created
-// with WithCloseOnContextDone(true), so an already-canceled or later-canceled
-// ctx aborts the compile and Compile returns a non-nil error rather than a
-// successful result.
+// ctx is honored for per-call cancellation: an already-canceled or
+// mid-execution canceled ctx aborts that module invocation and Compile returns
+// a non-nil error without closing the Runner for subsequent calls.
 func (r *Runner) Compile(ctx context.Context, input []byte, opts ...Option) (spec.Spec, []Warning, error) {
 	raw, err := r.CompileRaw(ctx, input, opts...)
 	if err != nil {

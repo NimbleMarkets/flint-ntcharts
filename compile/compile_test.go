@@ -105,22 +105,36 @@ func TestCompileErrorSurfaced(t *testing.T) {
 }
 
 func TestCompileCanceledContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	r, err := New(ctx)
+	canceledInit, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	if _, err := New(canceledInit); err == nil {
+		t.Fatal("expected New with an already-canceled context to return an error")
+	}
+
+	initCtx, cancelInit := context.WithCancel(context.Background())
+	r, err := New(initCtx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close(context.Background())
+
+	// Canceling New's init context after construction must not poison the Runner.
+	cancelInit()
 
 	input, err := os.ReadFile(filepath.Join("..", "testdata", "fixtures", "scatter.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	cancel() // cancel before the compile even starts
+	callCtx, cancelCall := context.WithCancel(context.Background())
+	cancelCall() // cancel before the compile starts
+	if _, _, err := r.Compile(callCtx, input); err == nil {
+		t.Fatal("expected an error compiling with an already-canceled call context, got nil")
+	}
 
-	if _, _, err := r.Compile(ctx, input); err == nil {
-		t.Fatal("expected an error compiling with an already-canceled context, got nil")
+	// Subsequent calls on the same Runner with a live context must still succeed.
+	if s, _, err := r.Compile(context.Background(), input); err != nil || s.Type != "scatter" {
+		t.Fatalf("Runner unusable after a canceled call or init context: s=%+v err=%v", s.Type, err)
 	}
 }
 

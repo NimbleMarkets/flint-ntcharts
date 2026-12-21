@@ -7,7 +7,7 @@ import { centerSlots } from "./ticks.js";
 export const Y_LABEL_ROOM = 9;
 import type { NtInstantiateContext } from "./assemble.js";
 import { finiteNumber } from "./numbers.js";
-import type { NtSeries } from "./types.js";
+import type { NtDataPoint, NtSeries } from "./types.js";
 
 // Sort known categories first; stable sorting retains encounter order for
 // categories outside the preferred sequence. Only present labels are retained.
@@ -89,9 +89,17 @@ export function categoryPoint(ctx: NtInstantiateContext, row: Record<string, unk
 export function categorySeries(ctx: NtInstantiateContext): NtSeries[] {
   const facets = [ctx.channelSemantics.column, ctx.channelSemantics.row].filter(Boolean);
   const semantics = { ...ctx.channelSemantics, group: ctx.channelSemantics.group ?? ctx.channelSemantics.detail };
-  const point = (row: Record<string, unknown>) => ({ ...categoryPoint(ctx, row),
-    ...(ctx.chartType === "Scatter Plot" || ctx.wantsMarks ? { mark: ctx.mark(row) } : {}),
-    ...(ctx.channelSemantics.size ? { size: Number(row[ctx.channelSemantics.size.field]) } : {}) });
+  const point = (row: Record<string, unknown>): NtDataPoint => {
+    const p: NtDataPoint = {
+      ...categoryPoint(ctx, row),
+      ...(ctx.chartType === "Scatter Plot" || ctx.wantsMarks ? { mark: ctx.mark(row) } : {}),
+    };
+    if (ctx.channelSemantics.size) {
+      const s = finiteNumber(row[ctx.channelSemantics.size.field]);
+      if (Number.isFinite(s)) p.size = s;
+    }
+    return p;
+  };
   if (!facets.length) return splitSeries(ctx.table, semantics, point, ctx.encodings);
   const buckets = new Map<string, Record<string, unknown>[]>();
   for (const row of ctx.table) {

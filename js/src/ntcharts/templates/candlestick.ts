@@ -1,4 +1,5 @@
 import type { ChartTemplateDef } from "flint-chart/core";
+import { finiteNumber } from "../numbers.js";
 import { toMs } from "../temporal.js";
 import type { NtInstantiateContext } from "../assemble.js";
 import type { NtOHLCPoint } from "../types.js";
@@ -43,32 +44,44 @@ export const ntCandlestickChartDef: ChartTemplateDef = {
 
     const points: NtOHLCPoint[] = table.map((row) => ({
       t: toMs(row[xField]),
-      o: Number(row[openField]),
-      h: Number(row[highField]),
-      l: Number(row[lowField]),
-      c: Number(row[closeField]),
+      o: finiteNumber(row[openField]),
+      h: finiteNumber(row[highField]),
+      l: finiteNumber(row[lowField]),
+      c: finiteNumber(row[closeField]),
     }));
 
-    // Drop points whose x failed to parse (unparsable temporal cell yields
-    // NaN from toMs), matching line.ts's invalid-temporal-x idiom, rather
-    // than silently plotting a fake epoch-0 candle. o/h/l/c are trusted
-    // quantitative fields (not user-facing temporal parsing), so only t is
-    // checked.
-    let droppedCount = 0;
+    // Drop candles whose timestamp or any OHLC measure failed to parse
+    // (missing null/"", boolean, or non-numeric strings yield NaN from
+    // finiteNumber) rather than plotting a fake zero-anchored or epoch-0 candle.
+    let droppedTime = 0;
+    let droppedOHLC = 0;
     const kept = points.filter((p) => {
-      const ok = !Number.isNaN(p.t as number);
-      if (!ok) droppedCount++;
-      return ok;
+      if (!Number.isFinite(p.t as number)) {
+        droppedTime++;
+        return false;
+      }
+      if (!Number.isFinite(p.o) || !Number.isFinite(p.h) || !Number.isFinite(p.l) || !Number.isFinite(p.c)) {
+        droppedOHLC++;
+        return false;
+      }
+      return true;
     });
     // ntcharts' buildOHLC assumes chronological insertion order (candles are
     // drawn column-by-column in Series.OHLC order); sort ascending by t so
     // the drawn candles are correct regardless of input row order.
     kept.sort((a, b) => (a.t as number) - (b.t as number));
-    if (droppedCount > 0) {
+    if (droppedTime > 0) {
       ctx.warn({
         severity: "warning",
         code: "invalid-temporal-x",
-        message: `dropped ${droppedCount} point(s) with unparsable X values`,
+        message: `dropped ${droppedTime} point(s) with unparsable X values`,
+      });
+    }
+    if (droppedOHLC > 0) {
+      ctx.warn({
+        severity: "warning",
+        code: "invalid-ohlc-value",
+        message: `dropped ${droppedOHLC} candle(s) with missing or non-numeric OHLC values`,
       });
     }
 

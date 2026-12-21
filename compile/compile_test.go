@@ -124,6 +124,96 @@ func TestCompileCanceledContext(t *testing.T) {
 	}
 }
 
+func TestMissingCandlestickAndCalendarValuesDroppedInWasm(t *testing.T) {
+	ctx := context.Background()
+	r, err := New(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close(ctx)
+
+	candleDoc := []byte(`{
+		"data": {"values": [
+			{"d":"2026-01-01","o":100,"h":110,"l":95,"c":105},
+			{"d":"2026-01-02","o":null,"h":112,"l":98,"c":108},
+			{"d":"2026-01-03","o":104,"h":115,"l":101,"c":"n/a"},
+			{"d":"2026-01-04","o":106,"h":114,"l":102,"c":112}
+		]},
+		"semantic_types": {"d":{"semanticType":"Date"}},
+		"chart_spec": {"chartType":"Candlestick Chart","encodings":{"x":"d","open":"o","high":"h","low":"l","close":"c"}}
+	}`)
+	cs, cwarns, err := r.Compile(ctx, candleDoc)
+	if err != nil {
+		t.Fatalf("Compile candlestick: %v", err)
+	}
+	if got := len(cs.Data.Series[0].OHLC); got != 2 {
+		t.Fatalf("expected 2 valid candles (incomplete ones dropped), got %d: %+v", got, cs.Data.Series[0].OHLC)
+	}
+	for _, pt := range cs.Data.Series[0].OHLC {
+		if pt.O < 100 || pt.L < 95 {
+			t.Fatalf("missing OHLC cell coerced into candle: %+v", pt)
+		}
+	}
+	if len(cwarns) == 0 || cwarns[0].Code != "invalid-ohlc-value" {
+		t.Fatalf("expected invalid-ohlc-value warning, got %+v", cwarns)
+	}
+
+	calDoc := []byte(`{
+		"data": {"values": [
+			{"d":"2026-03-02","n":5},
+			{"d":"2026-03-03","n":null},
+			{"d":"2026-03-04","n":""},
+			{"d":"2026-03-05","n":8}
+		]},
+		"chart_spec": {"chartType":"Calendar Heatmap","encodings":{"x":"d","color":"n"}}
+	}`)
+	hs, hwarns, err := r.Compile(ctx, calDoc)
+	if err != nil {
+		t.Fatalf("Compile calendar heatmap: %v", err)
+	}
+	if hs.Heat == nil || len(hs.Heat.Cells) != 2 {
+		t.Fatalf("expected 2 valid calendar cells (null/empty dropped), got %+v", hs.Heat)
+	}
+	if len(hwarns) == 0 || hwarns[0].Code != "invalid-temporal-x" {
+		t.Fatalf("expected invalid-temporal-x warning, got %+v", hwarns)
+	}
+
+	pyrDoc := []byte(`{
+		"data": {"values": [
+			{"age":"0-9","sex":"M","n":0},
+			{"age":"0-9","sex":"F","n":20},
+			{"age":"10-20","sex":"M","n":null},
+			{"age":"10-20","sex":"F","n":""},
+			{"age":"20-29","sex":"M","n":"n/a"},
+			{"age":"20-29","sex":"F","n":30}
+		]},
+		"chart_spec": {"chartType":"Pyramid Chart","encodings":{"y":"age","x":"n","color":"sex"}}
+	}`)
+	ps, pwarns, err := r.Compile(ctx, pyrDoc)
+	if err != nil {
+		t.Fatalf("Compile pyramid: %v", err)
+	}
+	if len(ps.XAxis.Labels) != 2 || ps.XAxis.Labels[0] != "20-29" || ps.XAxis.Labels[1] != "0-9" {
+		t.Fatalf("expected labels [20-29 0-9] (missing-only 10-20 omitted), got %+v", ps.XAxis.Labels)
+	}
+	if ps.Data.Series[0].Values[0].Mark != nil {
+		t.Fatalf("expected missing 20-29 M side to carry nil Mark, got %+v", ps.Data.Series[0].Values[0].Mark)
+	}
+	if ps.Data.Series[0].Values[1].Mark == nil {
+		t.Fatal("expected real zero 0-9 M side to carry Mark metadata")
+	}
+	im, err := spec.BuildInteractive(ps)
+	if err != nil {
+		t.Fatalf("BuildInteractive pyramid: %v", err)
+	}
+	if got := len(im.Marks()); got != 3 {
+		t.Fatalf("expected 3 interactive marks (omitting missing 20-29 M slot, keeping real-zero 0-9 M), got %d: %+v", got, im.Marks())
+	}
+	if len(pwarns) == 0 || pwarns[0].Code != "invalid-pyramid-value" {
+		t.Fatalf("expected invalid-pyramid-value warning, got %+v", pwarns)
+	}
+}
+
 // keyPathsSubset walks every key path present in want and asserts the same
 // path is present (non-nil container, key exists) in got. Values are allowed
 // to differ in formatting (numbers vs strings, float precision, etc) -- this

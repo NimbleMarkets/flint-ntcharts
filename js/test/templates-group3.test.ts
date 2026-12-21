@@ -52,4 +52,40 @@ describe("Calendar Heatmap", () => {
     expect(out.heat?.cells).toHaveLength(1);
     expect((out._warnings ?? []).map((w: any) => w.code)).toContain("invalid-temporal-x");
   });
+  it("drops missing or non-numeric color values instead of coercing them to zero", () => {
+    const out = run(
+      [
+        { d: "2026-03-02", n: 5 },
+        { d: "2026-03-03", n: null },
+        { d: "2026-03-04", n: "" },
+        { d: "2026-03-05", n: "n/a" },
+        { d: "2026-03-06", n: 8 },
+      ],
+      { x: { field: "d" }, color: { field: "n" } },
+    );
+    expect(out.heat?.cells).toEqual([
+      { x: 0, y: 0, z: 5 },
+      { x: 0, y: 4, z: 8 },
+    ]);
+    expect((out._warnings ?? []).map((w: any) => w.code)).toContain("invalid-temporal-x");
+  });
+  it("omits non-finite size on categorical scatter points instead of coercing to zero", () => {
+    const out = assembleNtcharts({
+      data: {
+        values: [
+          { cat: "A", y: 10, sz: 4 },
+          { cat: "B", y: 20, sz: null },
+          { cat: "C", y: 15, sz: "" },
+        ],
+      },
+      chart_spec: {
+        chartType: "Scatter Plot",
+        encodings: { x: "cat", y: "y", size: "sz" },
+      },
+    } as any);
+    const pts = out.data.series[0].values ?? [];
+    expect(pts[0].size).toBe(4);
+    expect(pts[1].size).toBeUndefined();
+    expect(pts[2].size).toBeUndefined();
+  });
 });

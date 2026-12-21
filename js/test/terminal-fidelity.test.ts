@@ -269,6 +269,50 @@ describe("chart types added for flint 1.1", () => {
     expect((out._warnings ?? []).find((w: any) => w.code === "pyramid-sides")?.message).toBe("M runs left, F right");
   });
 
+  it("drop missing or non-numeric pyramid measures with invalid-pyramid-value and distinguish real zeros from missing sides via marks", () => {
+    const withNullsAndRealZero = [
+      { a: "0-9", s: "M", n: 0 },
+      { a: "0-9", s: "F", n: 20 },
+      { a: "10-20", s: "M", n: null },
+      { a: "10-20", s: "F", n: undefined },
+      { a: "20-29", s: "M", n: null },
+      { a: "20-29", s: "F", n: 30 },
+    ];
+    const out = assembleNtcharts(chart("Pyramid Chart", withNullsAndRealZero, { y: { field: "a" }, x: { field: "n" }, color: { field: "s" } }, { a: "Category", s: "Category", n: "Quantity" }));
+    expect(out.x_axis!.labels).toEqual(["20-29", "0-9"]);
+    expect(out.data.series[0].values!.map((p) => p.y)).toEqual([0, 0]);
+    // Missing 20-29 M has no mark metadata; real 0-9 M (n: 0) carries its mark.
+    expect(out.data.series[0].values![0].mark).toBeUndefined();
+    expect(out.data.series[0].values![1].mark?.fields).toMatchObject({ a: "0-9", s: "M", n: 0 });
+    expect(out.data.series[1].values!.map((p) => p.y)).toEqual([30, 20]);
+    expect(out.data.series[1].values!.every((p) => p.mark != null)).toBe(true);
+    expect(codes(out)).toContain("invalid-pyramid-value");
+
+    // Dirty strings ("n/a", "") without an explicit quantitative encoding type still assemble and drop bad cells.
+    const withDirtyStrings = [
+      { a: "0-9", s: "M", n: 10 },
+      { a: "0-9", s: "F", n: 20 },
+      { a: "10-20", s: "M", n: "n/a" },
+      { a: "10-20", s: "F", n: 25 },
+      { a: "20-29", s: "M", n: "" },
+      { a: "20-29", s: "F", n: "n/a" },
+    ];
+    const outDirty = assembleNtcharts({
+      data: { values: withDirtyStrings },
+      chart_spec: { chartType: "Pyramid Chart", encodings: { y: { field: "a" }, x: { field: "n" }, color: { field: "s" } }, baseSize: T },
+    } as any);
+    expect(outDirty.x_axis!.labels).toEqual(["10-20", "0-9"]);
+    expect(outDirty.data.series[0].values![0].mark).toBeUndefined();
+    expect(outDirty.data.series[0].values![1].mark?.fields).toMatchObject({ a: "0-9", s: "M", n: 10 });
+    expect(codes(outDirty)).toContain("invalid-pyramid-value");
+
+    // Genuinely two-categorical data with no quantitative measure is still declined.
+    expect(errorOf({
+      data: { values: [{ a: "0-9", b: "North" }, { a: "10-20", b: "South" }] },
+      chart_spec: { chartType: "Pyramid Chart", encodings: { y: { field: "a" }, x: { field: "b" } } },
+    })).toMatch(/quantitative axis/);
+  });
+
   it("estimate densities as flint does and label their small values", () => {
     const curve = kde([0, 0, 0, 1, -1], 200, 1, { min: -10, max: 10 });
     const area = curve.reduce((s, p, i) => (i ? s + ((p.y + curve[i - 1].y) / 2) * (p.x - curve[i - 1].x) : s), 0);

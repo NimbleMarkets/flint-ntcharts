@@ -1,6 +1,7 @@
 import type { ChartTemplateDef } from "flint-chart/core";
 import { resolveHeatmapColorScale } from "../colormap.js";
 import { calendarGrid, WEEKDAYS } from "../calendar.js";
+import { finiteNumber } from "../numbers.js";
 import { toMs } from "../temporal.js";
 import type { NtInstantiateContext } from "../assemble.js";
 
@@ -23,8 +24,8 @@ export const ntCalendarHeatmapDef: ChartTemplateDef = {
     const points: { t: number; v: number }[] = [];
     for (const row of table) {
       const t = toMs(row[dateField]);
-      const v = valueField != null ? Number(row[valueField]) : 1;
-      if (Number.isNaN(t) || Number.isNaN(v)) { dropped++; continue; }
+      const v = valueField != null ? finiteNumber(row[valueField]) : 1;
+      if (!Number.isFinite(t) || !Number.isFinite(v)) { dropped++; continue; }
       points.push({ t, v });
     }
     if (dropped > 0) {

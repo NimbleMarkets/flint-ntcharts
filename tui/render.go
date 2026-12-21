@@ -199,8 +199,7 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 			var right []string
 			plotText := model.View()
 			if useSeriesEnd {
-				built, _ := spec.Build(is)
-				right = seriesEndRows(is, built, w-plotW, plotH)
+				right = seriesEndRows(is, model.Model(), w-plotW, plotH)
 				plotText = joinPlotRight(plotText, right, plotW)
 			}
 			rows := append(append(append([]string(nil), top...), plotText), bottom...)

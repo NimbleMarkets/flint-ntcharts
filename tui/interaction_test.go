@@ -598,6 +598,80 @@ func TestWasmAdversarialRegressions(t *testing.T) {
 	}
 }
 
+func TestInteractiveSeriesEndAndComboOHLCReferences(t *testing.T) {
+	c, err := compile.New(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(context.Background())
+
+	bumpInteractive := []byte(`{
+		"data": {"values": [
+			{"games":"Rio","country":"USA","rank":1},
+			{"games":"Tokyo","country":"USA","rank":1},
+			{"games":"Rio","country":"GBR","rank":2},
+			{"games":"Tokyo","country":"GBR","rank":3}
+		]},
+		"semantic_types": {"rank":{"semanticType":"Rank"}},
+		"interaction_spec": {"select": "point"},
+		"chart_spec": {
+			"chartType": "Bump Chart",
+			"encodings": {"x":"games","y":"rank","color":"country"},
+			"chartProperties": {"legend":"series-end"}
+		}
+	}`)
+	fb, err := RenderFrame(c, bumpInteractive, 64, 16, FrameOptions{Interactive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fb.Interactive == nil || fb.Interactive.Model() == nil {
+		t.Fatal("expected interactive series-end Bump Chart with exposed underlying model")
+	}
+	if !containsPlain(fb.Text, "─ USA") || !containsPlain(fb.Text, "─ GBR") {
+		t.Fatalf("expected series-end labels in interactive Bump Chart:\n%s", fb.Text)
+	}
+
+	comboRef := []byte(`{
+		"data": {"values": [
+			{"m":"Q1","rev":40,"margin":0.2},
+			{"m":"Q2","rev":60,"margin":0.3}
+		]},
+		"options": {"references": [80]},
+		"chart_spec": {
+			"chartType": "Combo Chart",
+			"encodings": {"x":"m","y":"rev"},
+			"chartProperties": {"lineField":"margin"}
+		}
+	}`)
+	comboView, _, err := Render(c, comboRef, 64, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsPlain(comboView, "┄") {
+		t.Fatalf("expected reference rule on Combo Chart:\n%s", comboView)
+	}
+
+	ohlcRef := []byte(`{
+		"data": {"values": [
+			{"d":"2026-01-01","o":100,"h":108,"l":96,"c":104},
+			{"d":"2026-01-02","o":104,"h":112,"l":101,"c":109}
+		]},
+		"semantic_types": {"d":"Date"},
+		"updates": [{"id":"target","ops":[{"op":"annotate-reference","value":{"y":120,"text":"Goal"}}]}],
+		"chart_spec": {
+			"chartType": "Candlestick Chart",
+			"encodings": {"x":"d","open":"o","high":"h","low":"l","close":"c"}
+		}
+	}`)
+	ohlcView, _, err := Render(c, ohlcRef, 64, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsPlain(ohlcView, "Goal") || !containsPlain(ohlcView, "┄") {
+		t.Fatalf("expected Goal reference rule on Candlestick Chart:\n%s", ohlcView)
+	}
+}
+
 func containsPlain(rendered, substr string) bool {
 	return len(rendered) > 0 && strings.Contains(stripANSIForTest(rendered), substr)
 }

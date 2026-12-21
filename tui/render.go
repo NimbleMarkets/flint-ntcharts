@@ -91,6 +91,16 @@ func isInteractiveKind(t spec.ChartType) bool {
 // status line already excluded by the caller). Errors return err with view
 // empty; the model decides what stays on screen.
 func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) renderedMsg {
+	return renderDocCtx(context.Background(), compiler, raw, w, h, opts)
+}
+
+func renderDocCtx(ctx context.Context, compiler Compiler, raw []byte, w, h int, opts FrameOptions) renderedMsg {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return renderedMsg{err: err}
+	}
 	kind, err := sniff(raw)
 	if err != nil {
 		return renderedMsg{err: err}
@@ -111,7 +121,7 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 	var frameMeta *envelope.FrameMeta
 	compileText := func(copts ...envelope.Option) (spec.Spec, []envelope.Warning, *envelope.FrameMeta, error) {
 		if rc, ok := compiler.(ResultCompiler); ok {
-			res, cerr := rc.CompileResult(context.Background(), raw, copts...)
+			res, cerr := rc.CompileResult(ctx, raw, copts...)
 			if cerr != nil {
 				return spec.Spec{}, nil, nil, cerr
 			}
@@ -120,7 +130,7 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 			}
 			return *res.Spec, res.Warnings, res.Frame, nil
 		}
-		sp, ws, cerr := compiler.Compile(context.Background(), raw, copts...)
+		sp, ws, cerr := compiler.Compile(ctx, raw, copts...)
 		return sp, ws, nil, cerr
 	}
 	switch kind {
@@ -130,7 +140,10 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 		}
 		copts := []envelope.Option{envelope.WithBaseSize(w, h)}
 		if wantsRaster(raw, opts.Renderer) {
-			msg, reason := renderRaster(compiler, raw, w, h, opts.CellW, opts.CellH)
+			msg, reason := renderRaster(ctx, compiler, raw, w, h, opts.CellW, opts.CellH)
+			if err := ctx.Err(); err != nil {
+				return renderedMsg{err: err}
+			}
 			if reason == nil {
 				return msg
 			}
@@ -141,6 +154,9 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 			var fm *envelope.FrameMeta
 			s, _, fm, terr = compileText(copts...)
 			if terr != nil {
+				if err := ctx.Err(); err != nil {
+					return renderedMsg{err: err}
+				}
 				return renderedMsg{err: fmt.Errorf("raster renderer: %s; the text renderer cannot draw it either (%w)", strings.TrimSuffix(reason.Message, "; showing the text chart"), terr)}
 			}
 			frameMeta = fm
@@ -153,6 +169,9 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 		var cw []envelope.Warning
 		s, cw, frameMeta, err = compileText(copts...)
 		if err != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return renderedMsg{err: cerr}
+			}
 			if opts.Renderer == "text" {
 				return renderedMsg{err: fmt.Errorf("the text renderer cannot draw this chart (%w); switch to the raster renderer", err)}
 			}
@@ -177,6 +196,9 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 			return renderedMsg{err: fmt.Errorf("bad ntcharts-spec: %w", err)}
 		}
 		s.Width, s.Height = w, h
+	}
+	if err := ctx.Err(); err != nil {
+		return renderedMsg{err: err}
 	}
 	if err := s.Validate(); err != nil {
 		return renderedMsg{err: err}
@@ -235,7 +257,12 @@ func renderDoc(compiler Compiler, raw []byte, w, h int, opts FrameOptions) rende
 // drawn as text (with a raster-unavailable warning); use [RenderFrame] to get
 // the image.
 func Render(c Compiler, raw []byte, w, h int) (view string, warnings []envelope.Warning, err error) {
-	m := renderDoc(c, raw, w, h, FrameOptions{})
+	return RenderContext(context.Background(), c, raw, w, h)
+}
+
+// RenderContext is [Render] honoring ctx for compile cancellation.
+func RenderContext(ctx context.Context, c Compiler, raw []byte, w, h int) (view string, warnings []envelope.Warning, err error) {
+	m := renderDocCtx(ctx, c, raw, w, h, FrameOptions{})
 	return m.view, m.warnings, m.err
 }
 
@@ -262,7 +289,12 @@ type FrameOptions struct {
 // compiler has no CompileResult) the frame is the text renderer's chart and
 // carries a raster-fallback or raster-unavailable warning.
 func RenderFrame(c Compiler, raw []byte, w, h int, opts FrameOptions) (Frame, error) {
-	m := renderDoc(c, raw, w, h, opts)
+	return RenderFrameContext(context.Background(), c, raw, w, h, opts)
+}
+
+// RenderFrameContext is [RenderFrame] honoring ctx for compile cancellation.
+func RenderFrameContext(ctx context.Context, c Compiler, raw []byte, w, h int, opts FrameOptions) (Frame, error) {
+	m := renderDocCtx(ctx, c, raw, w, h, opts)
 	if m.err != nil {
 		return Frame{}, m.err
 	}
@@ -316,7 +348,7 @@ type ResultCompiler interface {
 // renderRaster compiles and draws a raster document. On success it returns
 // the image frame and a nil warning; otherwise the warning says why the
 // caller should fall back to text.
-func renderRaster(c Compiler, raw []byte, w, h, cellW, cellH int) (renderedMsg, *envelope.Warning) {
+func renderRaster(ctx context.Context, c Compiler, raw []byte, w, h, cellW, cellH int) (renderedMsg, *envelope.Warning) {
 	fallback := func(code, why string) (renderedMsg, *envelope.Warning) {
 		return renderedMsg{}, &envelope.Warning{Severity: "warning", Code: code, Message: why}
 	}
@@ -328,9 +360,12 @@ func renderRaster(c Compiler, raw []byte, w, h, cellW, cellH int) (renderedMsg, 
 		return fallback("raster-unavailable", "this host cannot show images; showing the text chart")
 	}
 	// flint's ECharts layout is in pixels, unlike the text renderer's cells.
-	res, err := rc.CompileResult(context.Background(), raw, envelope.WithBaseSize(w*cellW, h*cellH), envelope.WithRenderer("raster"))
+	res, err := rc.CompileResult(ctx, raw, envelope.WithBaseSize(w*cellW, h*cellH), envelope.WithRenderer("raster"))
 	if err != nil {
 		return fallback("raster-fallback", "raster compile failed ("+err.Error()+"); showing the text chart")
+	}
+	if err := ctx.Err(); err != nil {
+		return renderedMsg{err: err}, nil
 	}
 	if res.ECharts == nil {
 		return fallback("raster-fallback", "the compiler returned no raster chart; showing the text chart")

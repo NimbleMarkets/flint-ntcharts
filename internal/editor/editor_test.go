@@ -9,10 +9,12 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/NimbleMarkets/ntcharts/v2/spec"
 	"github.com/charmbracelet/x/ansi"
 	"nimbleterminal.dev/ntpicture"
 
 	"github.com/NimbleMarkets/flint-ntcharts/compile"
+	"github.com/NimbleMarkets/flint-ntcharts/envelope"
 	"github.com/NimbleMarkets/flint-ntcharts/tui"
 )
 
@@ -529,4 +531,46 @@ func TestComboExampleRasterFallback(t *testing.T) {
 	if strings.TrimSpace(m.pane.View()) == "" {
 		t.Fatal("empty fallback chart")
 	}
+}
+
+type blockingCompiler struct {
+	started chan context.Context
+}
+
+func (b blockingCompiler) Compile(ctx context.Context, _ []byte, _ ...envelope.Option) (spec.Spec, []envelope.Warning, error) {
+	b.started <- ctx
+	<-ctx.Done()
+	return spec.Spec{}, nil, ctx.Err()
+}
+
+func TestEditorCancelsInFlightRenderOnSupersedeAndQuit(t *testing.T) {
+	bc := blockingCompiler{started: make(chan context.Context, 2)}
+	m := newModel(bc)
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	m = next.(model)
+
+	next, cmd1 := m.Update(ctrlR)
+	m = next.(model)
+	done1 := make(chan tea.Msg, 1)
+	go func() { done1 <- cmd1() }()
+	ctx1 := <-bc.started
+
+	// Toggling renderer again supersedes cmd1 and cancels ctx1 immediately.
+	next, cmd2 := m.Update(ctrlR)
+	m = next.(model)
+	if ctx1.Err() == nil {
+		t.Fatal("superseding render did not cancel in-flight render context")
+	}
+	<-done1
+
+	done2 := make(chan tea.Msg, 1)
+	go func() { done2 <- cmd2() }()
+	ctx2 := <-bc.started
+
+	// Pressing ctrl+c cancels the active in-flight render before quitting.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	if ctx2.Err() == nil {
+		t.Fatal("ctrl+c did not cancel in-flight render context")
+	}
+	<-done2
 }

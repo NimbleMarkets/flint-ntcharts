@@ -6,6 +6,7 @@
 package editor
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -44,14 +45,15 @@ type model struct {
 	runner tui.Compiler
 	ed     goeditor.Model
 
-	w, h     int
-	src      string   // last content sent to a render
-	pane     tui.Pane // last good chart: text, or a raster image
-	msg      string   // status line text
-	state    int      // 0 pending, 1 ok, 2 warn, 3 error
-	gen      int
-	ex       int    // index of the example last loaded; ctrl+n continues from it
-	renderer string // the ctrl+r override of the document's renderer: \"\", \"text\" or \"raster\"
+	w, h         int
+	src          string   // last content sent to a render
+	pane         tui.Pane // last good chart: text, or a raster image
+	msg          string   // status line text
+	state        int      // 0 pending, 1 ok, 2 warn, 3 error
+	gen          int
+	cancelRender context.CancelFunc
+	ex           int    // index of the example last loaded; ctrl+n continues from it
+	renderer     string // the ctrl+r override of the document's renderer: \"\", \"text\" or \"raster\"
 }
 
 // New returns the playground model, compiling through c. The same model runs
@@ -127,8 +129,31 @@ func (m model) chartArea() (int, int) {
 	return w, m.contentH()
 }
 
+func (m *model) cancelInFlight() {
+	if m.cancelRender != nil {
+		m.cancelRender()
+		m.cancelRender = nil
+	}
+}
+
 func (m model) renderCmd() tea.Cmd {
+	ctx, cancel := context.WithCancel(context.Background())
+	return m.renderCmdWithCtx(ctx, cancel)
+}
+
+func (m *model) startRenderCmd() tea.Cmd {
+	m.cancelInFlight()
 	if m.w <= 0 || m.h <= 2 {
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancelRender = cancel
+	return m.renderCmdWithCtx(ctx, cancel)
+}
+
+func (m model) renderCmdWithCtx(ctx context.Context, cancel context.CancelFunc) tea.Cmd {
+	if m.w <= 0 || m.h <= 2 {
+		cancel()
 		return nil
 	}
 	w, h := m.chartArea()
@@ -136,7 +161,8 @@ func (m model) renderCmd() tea.Cmd {
 	cellW, cellH := m.pane.CellPixelSize()
 	opts := tui.FrameOptions{CellW: cellW, CellH: cellH, Renderer: m.renderer}
 	return func() tea.Msg {
-		frame, err := tui.RenderFrame(runner, []byte(src), w, h, opts)
+		defer cancel()
+		frame, err := tui.RenderFrameContext(ctx, runner, []byte(src), w, h, opts)
 		return renderedMsg{gen: gen, frame: frame, err: err}
 	}
 }
@@ -177,7 +203,7 @@ func (m *model) loadExample(i int) tea.Cmd {
 	m.src = ex.src
 	m.gen++
 	m.msg, m.state = "loaded example: "+ex.name, 0
-	return tea.Batch(edCmd, m.renderCmd())
+	return tea.Batch(edCmd, m.startRenderCmd())
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -190,21 +216,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var edCmd tea.Cmd
 		m.ed, edCmd = m.ed.Update(msg)
 		m.gen++
-		return m, tea.Batch(edCmd, paneCmd, m.renderCmd())
+		rCmd := m.startRenderCmd()
+		return m, tea.Batch(edCmd, paneCmd, rCmd)
 
 	case tea.KeyMsg:
 		key := msg.String()
 		if key == "ctrl+c" {
+			m.cancelInFlight()
 			return m, tea.Sequence(m.pane.Close(), tea.Quit)
 		}
 		if i, ok := exampleChord(key); ok && i < len(examples) {
-			return m, m.loadExample(i)
+			rCmd := m.loadExample(i)
+			return m, rCmd
 		}
 		// ctrl+n steps to the next example, wrapping. Unlike the digit chords
 		// it is a plain control byte, so it reaches the program in every
 		// terminal (and in scripted recordings).
 		if key == "ctrl+n" {
-			return m, m.loadExample((m.ex + 1) % len(examples))
+			rCmd := m.loadExample((m.ex + 1) % len(examples))
+			return m, rCmd
 		}
 		// ctrl+r (alt+r in terminals that send Alt as Meta, for those where ctrl+r
 		// is taken) flips the chart between the text and raster renderers. It is a view setting for
@@ -212,7 +242,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "ctrl+r" || key == "alt+r" {
 			m.renderer = tui.ToggleRenderer([]byte(m.src), m.renderer)
 			m.gen++
-			return m, m.renderCmd()
+			rCmd := m.startRenderCmd()
+			return m, rCmd
 		}
 		// ctrl+g switches a raster chart between Kitty graphics and glyphs.
 		if key == "ctrl+g" {
@@ -227,6 +258,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen != m.gen {
 			return m, nil // a newer edit already superseded this render
 		}
+		m.cancelRender = nil
 		if msg.err != nil {
 			m.msg, m.state = msg.err.Error(), 3 // keep the last good chart on screen
 			return m, nil
@@ -252,7 +284,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if v := m.ed.GetCurrentContent(); v != m.src {
 		m.src = v
 		m.gen++
-		return m, tea.Batch(cmd, paneCmd, m.renderCmd())
+		rCmd := m.startRenderCmd()
+		return m, tea.Batch(cmd, paneCmd, rCmd)
 	}
 	return m, tea.Batch(cmd, paneCmd)
 }

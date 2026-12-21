@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -13,6 +14,14 @@ import (
 	"github.com/NimbleMarkets/ntcharts/v2/spec"
 	"github.com/charmbracelet/x/ansi"
 )
+
+// MaxDocumentBytes caps the size of a single JSON document read by WatchFile
+// or ReadStream (32 MiB) so an oversized push cannot exhaust process memory.
+const MaxDocumentBytes = 32 << 20
+
+// ErrDocumentTooLarge is reported via SourceErrMsg when an incoming file or
+// stream document exceeds MaxDocumentBytes.
+var ErrDocumentTooLarge = errors.New("tui: document exceeds maximum size")
 
 // Compiler abstracts the flint compiler: native (embedded wasm via
 // compile.Runner) or browser (ntshim flintchart via an app adapter).
@@ -55,13 +64,21 @@ type Model struct {
 	// gen is bumped on every InputMsg/WindowSizeMsg so in-flight renderedMsg
 	// results from a superseded request can be told apart from the latest
 	// one and dropped (renders run concurrently and can complete out of order).
-	gen int
+	gen          int
+	cancelRender context.CancelFunc
 }
 
 // New builds a Model backed by c: a native *compile.Runner (embedded wasm) or
 // any other Compiler implementation (e.g. a browser/js host adapter).
 func New(c Compiler) Model {
 	return Model{compiler: c, waiting: true, pane: NewPane()}
+}
+
+func (m *Model) cancelInFlight() {
+	if m.cancelRender != nil {
+		m.cancelRender()
+		m.cancelRender = nil
+	}
 }
 
 func (m Model) Init() tea.Cmd { return m.pane.Init() }
@@ -71,16 +88,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.gen++
-		return m, tea.Batch(m.pane.Update(msg), m.pane.SetSize(m.width, max(m.height-1, 0)), m.rerenderCmd())
+		cmd := m.rerenderCmd()
+		return m, tea.Batch(m.pane.Update(msg), m.pane.SetSize(m.width, max(m.height-1, 0)), cmd)
 	case InputMsg:
 		m.raw, m.source = msg.Raw, msg.Source
 		m.waiting = false
 		m.gen++
-		return m, m.rerenderCmd()
+		cmd := m.rerenderCmd()
+		return m, cmd
 	case renderedMsg:
 		if msg.gen != m.gen {
 			return m, nil // stale result from a superseded request
 		}
+		m.cancelRender = nil
 		m.warnings, m.err = msg.warnings, msg.err
 		m.notice = ""
 		if msg.err == nil {
@@ -111,6 +131,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "q", "ctrl+c":
+			m.cancelInFlight()
 			return m, tea.Sequence(m.pane.Close(), tea.Quit)
 		case "r":
 			// Flip the chart on screen between the text and raster renderers.
@@ -120,7 +141,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.renderer = ToggleRenderer(m.raw, m.renderer)
 			m.notice = "renderer: " + m.renderer
 			m.gen++
-			return m, m.rerenderCmd()
+			cmd := m.rerenderCmd()
+			return m, cmd
 		case "g":
 			cmd, note := m.pane.Toggle() // Kitty graphics <-> glyphs, for raster charts
 			m.notice = note
@@ -131,18 +153,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, m.pane.Update(msg)
 }
 
-// rerenderCmd re-renders the retained document asynchronously (compiles run
-// ~22ms; keep the update loop responsive).
-func (m Model) rerenderCmd() tea.Cmd {
+// rerenderCmd cancels any superseded in-flight compile and re-renders the
+// retained document asynchronously so the update loop stays responsive.
+func (m *Model) rerenderCmd() tea.Cmd {
+	m.cancelInFlight()
 	if m.raw == nil || m.width <= 0 || m.height <= 1 {
 		return nil
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancelRender = cancel
 	compiler, raw, gen := m.compiler, m.raw, m.gen
 	w, h := m.width, m.height-1 // reserve the status line
 	cellW, cellH := m.pane.CellPixelSize()
 	opts := FrameOptions{CellW: cellW, CellH: cellH, Renderer: m.renderer, Interactive: true}
 	return func() tea.Msg {
-		msg := renderDoc(compiler, raw, w, h, opts)
+		defer cancel()
+		msg := renderDocCtx(ctx, compiler, raw, w, h, opts)
 		msg.gen = gen
 		return msg
 	}

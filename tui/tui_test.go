@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"reflect"
@@ -10,6 +11,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/NimbleMarkets/flint-ntcharts/envelope"
+	"github.com/NimbleMarkets/ntcharts/v2/spec"
 	"github.com/charmbracelet/x/ansi"
 	"nimbleterminal.dev/ntpicture"
 )
@@ -246,4 +249,46 @@ func TestRKeyTogglesTheRenderer(t *testing.T) {
 	if m.pane.HasImage() {
 		t.Fatal("a second r should return to text")
 	}
+}
+
+type blockingCompiler struct {
+	started chan context.Context
+}
+
+func (b blockingCompiler) Compile(ctx context.Context, _ []byte, _ ...envelope.Option) (spec.Spec, []envelope.Warning, error) {
+	b.started <- ctx
+	<-ctx.Done()
+	return spec.Spec{}, nil, ctx.Err()
+}
+
+func TestModelCancelsInFlightRenderOnSupersedeAndQuit(t *testing.T) {
+	bc := blockingCompiler{started: make(chan context.Context, 2)}
+	m := New(bc)
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
+	m = next.(Model)
+
+	next, cmd1 := m.Update(InputMsg{Raw: []byte(flintDoc), Source: "first"})
+	m = next.(Model)
+	done1 := make(chan tea.Msg, 1)
+	go func() { done1 <- cmd1() }()
+	ctx1 := <-bc.started
+
+	// A newer resize/input supersedes cmd1 and must cancel ctx1 immediately.
+	next, cmd2 := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m = next.(Model)
+	if ctx1.Err() == nil {
+		t.Fatal("superseding resize did not cancel in-flight render context")
+	}
+	<-done1
+
+	done2 := make(chan tea.Msg, 1)
+	go func() { done2 <- cmd2() }()
+	ctx2 := <-bc.started
+
+	// Pressing q cancels the active in-flight render before quitting.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'q'})
+	if ctx2.Err() == nil {
+		t.Fatal("quit key did not cancel in-flight render context")
+	}
+	<-done2
 }

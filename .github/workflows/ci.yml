@@ -36,16 +36,27 @@ jobs:
       # flint.wasm. A mismatch means flint.wasm is stale relative to js/src --
       # someone ran `make wasm` against a different tree, or forgot to rerun
       # it, or edited js/dist by hand.
-      - name: Wasm provenance check (bundle matches committed flint.wasm)
+      - name: Wasm provenance check (bundle and wasm match buildinfo)
         run: |
           test "$(shasum -a 256 js/dist/flint-javy.js | cut -d' ' -f1)" = "$(grep '^bundle-sha256:' compile/flint.wasm.buildinfo | awk '{print $2}')"
+          test "$(shasum -a 256 compile/flint.wasm | cut -d' ' -f1)" = "$(grep '^wasm-sha256:' compile/flint.wasm.buildinfo | awk '{print $2}')"
+      - name: Go format check
+        run: |
+          bad="$(gofmt -l compile envelope tui cmd speccheck raster internal demo)"
+          test -z "$bad" || (printf 'gofmt needed:\n%s\n' "$bad"; exit 1)
       # compile/ decodes the envelope's spec field into ntcharts' spec.Spec and
       # speccheck/ renders every golden through the real ntcharts renderer;
       # both resolve ntcharts from the published module (go.mod requires
-      # github.com/NimbleMarkets/ntcharts/v2 >= v2.11.0: the spec
-      # package, range/floating/dumbbell/boxplot bars, reference rules,
-      # stepped heatmaps, axis reversal/pins/hiding, and interactive mark
-      # inspection across bar, line, scatter, heatmap, combo, and range models),
+      # github.com/NimbleMarkets/ntcharts/v2 >= v2.12.0: the spec
+      # package, range/floating/dumbbell/boxplot bars, reference rules
+      # including combos and OHLC price panels, stepped heatmaps, axis
+      # reversal/pins/hiding, and interactive mark inspection across bar,
+      # line, scatter, heatmap, combo, and range models),
       # so no sibling checkout is involved.
-      - name: Go build, vet, tests
-        run: go build ./... && go vet ./... && go test ./...
+      - name: Go build, vet, race tests
+        run: |
+          go build ./...
+          go vet ./...
+          go -C demo vet ./cmd/...
+          GOOS=js GOARCH=wasm go -C demo vet .
+          go test -race ./...

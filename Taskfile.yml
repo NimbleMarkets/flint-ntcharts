@@ -35,7 +35,7 @@ tasks:
       - npx tsc --noEmit
 
   parity:
-    desc: 'WASM↔Node byte-parity across every fixture (13/13)'
+    desc: 'WASM↔Node byte-parity across every fixture (27/27)'
     cmds:
       - go test ./compile/ -run TestParityWithNode -v -count=1
 
@@ -45,10 +45,12 @@ tasks:
       - go test ./speccheck/ -count=1
 
   vet:
-    desc: 'go vet + gofmt check'
+    desc: 'go vet + gofmt check (root + demo)'
     cmds:
       - go vet ./...
-      - test -z "$(gofmt -l compile envelope tui cmd speccheck raster internal)" || (echo 'gofmt needed:'; gofmt -l compile envelope tui cmd speccheck raster internal; exit 1)
+      - go -C demo vet ./cmd/...
+      - GOOS=js GOARCH=wasm go -C demo vet .
+      - test -z "$(gofmt -l compile envelope tui cmd speccheck raster internal demo)" || (echo 'gofmt needed:'; gofmt -l compile envelope tui cmd speccheck raster internal demo; exit 1)
 
   gen-expected:
     desc: 'Regenerate the Node reference envelopes (expect no git diff)'

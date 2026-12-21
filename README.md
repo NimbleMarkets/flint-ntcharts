@@ -51,17 +51,20 @@ flint-chart:
 }
 ```
 
-`cmd/flint-edit` (`go install …/cmd/flint-edit@latest`; also [in the browser](https://nimblemarkets.github.io/flint-ntcharts/); source in [`demo/`](demo/), `task site-serve` builds it locally; `task site-serve-dev` builds it with this tree's compiler instead of the one `ntshim` ships, which is how to try compiler changes in the browser before an `ntshim` release carries them). In a terminal, `task demo` runs it and `task demo -- -example 8` starts on the raster chart is a split-pane playground: edit the
-JSON on the left, watch the chart on the right. `ctrl+n` steps through the 36 built-in examples
+`cmd/flint-edit` (`go install …/cmd/flint-edit@latest`) is a split-pane playground: edit the
+JSON on the left, watch the chart on the right. It also runs [in the browser](https://nimblemarkets.github.io/flint-ntcharts/)
+(source in [`demo/`](demo/); `task site-serve` builds and serves it locally, while `task site-serve-dev` builds it with this tree's
+compiler instead of the one `ntshim` ships, which is how to try compiler changes in the browser before an `ntshim` release carries them).
+In a terminal, `task demo` runs it and `task demo -- -example 8` (or `flint-edit -example 8`) starts on the raster chart. `ctrl+n` steps through the 36 built-in examples
 (bar, time series, candlestick, log scale, heatmap, histogram, calendar heatmap, a pie chart as a raster chart, combo chart, grouped bars, pyramid, density plot, range area, regression, stacked bars, long names drawn as horizontal bars, negative values, clock hours, scatter groups, a Flint theme, streamgraph, slope chart, strip plot, ECDF, lollipop, sparklines, connected scatter, ranged dots, area chart, diverging heatmap, bump chart, waterfall, Gantt chart, boxplot, bullet chart and bar table);
-`ctrl+1`‥`9` / `alt+1`‥`9` jump to one directly in terminals that deliver those chords. `flint-edit -example 8` starts on example 8. The lower-right corner shows which example is loaded and the kind of chart in the spec, e.g. `3/36 · Candlestick Chart`, with `(edited)` once the spec is changed. `ctrl+r` (or `alt+r`, in terminals that send Alt as Meta)
+`ctrl+1`‥`9` / `alt+1`‥`9` jump to one directly in terminals that deliver those chords. The lower-right corner shows which example is loaded and the kind of chart in the spec, e.g. `3/36 · Candlestick Chart`, with `(edited)` once the spec is changed. `ctrl+r` (or `alt+r`, in terminals that send Alt as Meta)
 flips the chart between the text and raster renderers, for the example on screen and without editing it; `ctrl+g` switches a
 raster chart between Kitty graphics and glyphs.
 
 To work on the repo itself: the compiled `flint.wasm` module and its build provenance
 (`compile/flint.wasm.buildinfo`) are committed, so no *build* step (no Javy, no `js/` install)
 is needed to run the Go test suite, and [`ntcharts`](https://github.com/NimbleMarkets/ntcharts)
-(v2.5.0 or later, the first release with the `spec` package) is an ordinary module
+(`go.mod` requires `v2.12.0`) is an ordinary module
 dependency:
 
 ```sh
@@ -100,22 +103,28 @@ if err != nil {
   requested render size. The backend runs with a stretch cap of 1 (see "Default stretch cap"
   below), so this is a hard bound unless paired with `compile.WithCanvasSize(w, h int)`,
   which sets a growth ceiling above `baseSize`.
-- `ctx` is honored for cancellation: `New` builds the wazero runtime with
-  `WithCloseOnContextDone(true)`, so an already-canceled (or later-canceled) `ctx` aborts the
-  compile and `Compile`/`CompileRaw` return a non-nil error instead of a result.
+- `compile.New(ctx)` uses `ctx` only for one-time WASI and module initialization — canceling
+  that `ctx` after `New` returns does not close the `Runner` (call `Close` when finished).
+  Each `Compile`, `CompileRaw`, or `CompileResult` call honors its own `ctx` for per-call
+  cancellation: an already-canceled (or mid-compile canceled) `ctx` aborts that invocation
+  and returns a non-nil error while leaving the `Runner` usable for subsequent calls.
 
 #### Envelope contract
 
 `Compile`/`CompileRaw` parse the same JSON envelope the wasm module (and the Node reference
-runner used by `npm run gen-expected`) emit on stdout — frozen as of Phase 4:
+runner used by `npm run gen-expected`) emit on stdout:
 
 ```json
-{"spec": <NtSpec without any _-prefixed keys>, "warnings": [ChartWarning, ...], "size": {"width": N, "height": N}}
+{"spec": <NtSpec without any _-prefixed keys>, "warnings": [ChartWarning, ...], "size": {"width": N, "height": N}, "frame": <optional FrameMeta>}
 ```
 
-`warnings` is always present (possibly `[]`); `size` is always present; key order is exactly
-`spec, warnings, size`; the wasm/Node path serializes it with `JSON.stringify` and no
-pretty-printing. `spec` is valid input to ntcharts' `spec.Build`.
+`warnings` is always present (possibly `[]`); `size` is always present; `frame` (`label`,
+`source`, `top_rule`, `bottom_rule`, `highlight_ids`) is emitted only when editorial chrome or
+initial mark emphasis is non-empty; key order is `spec, warnings, size[, frame]` (or
+`echarts, warnings, size` when `"renderer": "raster"` is selected; see `CompileResult` /
+`envelope.ParseResult`). The wasm/Node path serializes it with `JSON.stringify` and no
+pretty-printing. `spec` is valid input to ntcharts' `spec.Build`, and `envelope.Parse` rejects
+any envelope without a non-null `spec`.
 
 There are two failure layers, both specified:
 
@@ -195,10 +204,10 @@ committed wasm matches a given `js/` checkout without rebuilding it:
 
 ```
 javy: javy 9.1.0
-flint-chart: 1.2.1
-bundle-sha256: f3ba8eb7f2d326d6f5ccc890dbe6d5d6cbe5eddf75e092830bba49e4c230ee97
-bundle-bytes: 1201940
-wasm-sha256: 9bc16830e5ad90161b7a877532b193cb54bb888bde924e9fa9c1e3f7b90447a3
+flint-chart: 1.2.2
+bundle-sha256: d59f14272a144bedb32a748356c070003f7254bd6b24763925e0b8fb44592a73
+bundle-bytes: 1294597
+wasm-sha256: d29eefee7ac3007a208fb18839863b9ac6e47cd3476ae5651de5354a121926dd
 ```
 
 (The values above are a snapshot; the committed file is authoritative.) The bundle is small
@@ -206,12 +215,13 @@ because everything imports from the `flint-chart/core` subpath rather than the p
 the root barrel drags in the Vega-Lite, ECharts, Plotly and Excel backends plus the theme
 presets, which quadruples the bundle (about 1 MB at 0.5.1) for code the terminal backend never
 calls. (The bundle does carry flint's ECharts backend, `flint-chart/echarts`, for the raster
-renderer; at 1.2.1 that is most of its size.)
+renderer; at 1.2.2 that is most of its size.)
 
-`bundle-sha256` is also re-derived and checked in CI (see "Continuous Integration" below): the
-`Wasm provenance check` step rebuilds the esbuild bundle (but not the wasm module itself, no
-Javy involved) and asserts its hash matches this file's committed `bundle-sha256`, binding the
-committed `flint.wasm` to the committed `js/src/` that's supposed to have produced it.
+Both `bundle-sha256` and `wasm-sha256` are checked in CI (see "Continuous Integration" below):
+the `Wasm provenance check` step rebuilds the esbuild bundle (without invoking Javy) and asserts
+its hash matches `bundle-sha256` while also hashing `compile/flint.wasm` against `wasm-sha256`
+(`task provenance` runs the `wasm-sha256` check locally), binding the committed `flint.wasm` to
+both its recorded artifact digest and the committed `js/src/` that produced it.
 
 ### Rebuilding the wasm module
 
@@ -223,10 +233,12 @@ cd ..
 make wasm   # downloads bin/javy on first run; picks the right release asset for your OS/arch
 ```
 
-`make wasm` detects the host OS/architecture via `uname` (macOS/Linux, arm64/x86_64) and
-downloads the matching Javy release asset with `gh release download`, then regenerates both
+`make wasm` detects the host OS/architecture via `uname` (macOS/Linux, arm64/x86_64),
+downloads the pinned Javy release (`JAVY_VERSION`, default `v9.1.0`) with `gh release download`,
+verifies both the downloaded archive's SHA-256 (`JAVY_SHA256`) and the installed binary's
+SHA-256 (`JAVY_BIN_SHA256`) alongside `$(JAVY) --version`, and regenerates both
 `compile/flint.wasm` and `compile/flint.wasm.buildinfo`. On an unsupported OS/arch, set
-`JAVY=/path/to/javy` to point at a pre-installed binary instead.
+`JAVY=/path/to/javy` to point at a pre-installed binary of the pinned version instead.
 
 ### Regenerating reference fixtures
 
@@ -270,6 +282,10 @@ Sources may be combined (e.g. `flint-tui --stdin --listen /tmp/flint.sock chart.
 — whichever source delivers a document most recently is the one on screen. `--stdin`
 and `--listen PATH` both accept a stream of back-to-back or NDJSON-style JSON documents
 (`encoding/json.Decoder` semantics — pretty-printed or compact, no delimiter required).
+`--listen PATH` creates an owner-only (`0600`) socket, replacing an existing stale unix socket
+at `PATH` while refusing to remove any non-socket file or directory, and file/stream sources cap
+individual JSON documents at `tui.MaxDocumentBytes` (32 MiB, reporting `tui.ErrDocumentTooLarge`
+on the status line).
 
 ### Document sniffing
 
@@ -305,7 +321,7 @@ needing a fresh document push.
 - `q` or `ctrl+c` — quit
 - `r` — flip the chart between the text and raster renderers (a chart one of them cannot draw stays as it is, with the reason on the status line)
 - `g` — switch a raster chart between terminal graphics (Kitty, Sixel, or iTerm2) and glyphs
-- Arrows / Tab / Shift+Tab — inspect marks on interactive charts (bars, grouped bars, bullet charts, bar tables, scatter plots, heatmaps, waterfalls, Gantt charts, boxplots, ranged dot plots, and mark-enabled line, slope, bump, time-series and combo charts); Home / End jump to the first / last mark
+- Arrows / Tab / Shift+Tab — inspect marks on interactive charts (bars, grouped bars, pyramids, bullet charts, bar tables, scatter plots, heatmaps, waterfalls, Gantt charts, boxplots, ranged dot plots, and mark-enabled line, slope, bump, time-series and combo charts); Home / End jump to the first / last mark
 - Enter / Space — toggle the inspected mark in the selection; Escape clears selection
 - Left click — select a painted mark; repeated clicks cycle overlapping observations
 
@@ -352,11 +368,11 @@ cat chart.json > watched.json
 
 ## Requirements
 
-- Go >= 1.26.8 (the floor set by `ntcharts` v2.5.0; `wazero` itself needs 1.25)
+- Go >= 1.26.8 (`go.mod` requires `ntcharts` v2.12.0; `wazero` itself needs 1.25)
 - Node >= 20
-- `gh` CLI on your `PATH` if you need `make wasm` to fetch `bin/javy` (auto-detects
-  macOS/Linux, arm64/x86_64 via `uname`; on any other platform, set `JAVY` to a pre-installed
-  binary instead)
+- `gh` CLI on your `PATH` if you need `make wasm` to fetch `bin/javy` (pinned to `JAVY_VERSION`,
+  default `v9.1.0`; auto-detects macOS/Linux, arm64/x86_64 via `uname`; on any other platform,
+  set `JAVY` to a pre-installed binary instead)
 
 ## Continuous Integration
 
@@ -367,13 +383,13 @@ Javy in CI is a later nicety. In order, the workflow: installs JS deps (`npm ci`
 typechecks and runs the vitest suite (`tsc --noEmit`, `vitest run`), regenerates the
 Node-reference fixtures and fails on any diff against the committed
 `testdata/expected{,-terminal}/` (reference-drift check), builds the esbuild bundle (`npm
-run build`, step "Bundle builds (wasm source)" — a compile-only sanity check, the resulting
-bundle isn't Javy-built into a new wasm module), checks that bundle's sha256 against the
-`bundle-sha256` committed in `compile/flint.wasm.buildinfo` ("Wasm provenance check" — see
-"Build provenance" above; this is what actually binds the committed `js/src/` to the
-committed `flint.wasm` without needing Javy in CI), and finally runs `go build ./...`,
-`go vet ./...` and `go test ./...`. The Go steps resolve `ntcharts` from its published
-module, so there is no sibling checkout to arrange.
+run build`, step "Bundle builds (wasm source)"), checks both that bundle's sha256 against
+`bundle-sha256` and `compile/flint.wasm`'s sha256 against `wasm-sha256` in
+`compile/flint.wasm.buildinfo` ("Wasm provenance check" — see "Build provenance" above),
+verifies `gofmt -l` across root and `demo/` Go packages, vets both the root module and `demo/`
+(including `GOOS=js GOARCH=wasm`), and finally runs `go build ./...` and `go test -race ./...`.
+The Go steps resolve `ntcharts` from its published module, so there is no sibling checkout to
+arrange.
 
 To develop against an unreleased `ntcharts`, add a local override without touching `go.mod`:
 
@@ -403,7 +419,7 @@ right. Edit the watched JSON or resize the terminal to test the renderer.
 `y2_axis` configures the independent right axis; a series selects it with
 `"y_axis": "right"`. The render checks cover raw specs and envelopes at three
 terminal sizes, including a narrow 44×15 window, and reject right-axis series
-without `y2_axis`. These checks run against the published ntcharts v2.11.0
+without `y2_axis`. These checks run against the published ntcharts v2.12.0
 dependency; no local workspace is required.
 
 ### Combo Chart
@@ -432,7 +448,7 @@ The renderer draws the line over the bars.
 The initial terminal implementation supports vertical bars and linear axes.
 Facets and encoding-level aggregation are rejected; pre-aggregate input for
 reductions other than the default category sums. Rounded corners and log-scale
-requests produce warnings. Both Go modules require `ntcharts` v2.11.0.
+requests produce warnings. Both Go modules require `ntcharts` v2.12.0.
 
 ```sh
 go run ./cmd/flint-edit -example 9
@@ -491,7 +507,7 @@ hands off to a per-chart-type template (`js/src/ntcharts/templates/`) that fills
 `NtSpec` fields (`type`, `data.series`, `x_axis`, `y_axis`, `heat`, `options`, `theme`).
 `chart_spec.title` and `chart_spec.subtitle` pass through to `NtSpec.title` / `subtitle`.
 
-The pinned `flint-chart` version is exact (`1.2.1` in `js/package.json`), not a caret range,
+The pinned `flint-chart` version is exact (`1.2.2` in `js/package.json`), not a caret range,
 because upstream behaviour moves between minors without a type change: 0.5.1 renamed the
 categorical scheme for name-like fields (`set2` → `tableau10`), introduced the `blueorange`
 diverging scheme, and changed overflow truncation from "top N by value" to "first N in sort
@@ -505,7 +521,8 @@ charts; 1.2 adds cyclic color schemes (`horizon`, `wheel`, `romao`, `twilight`,
 `options.locale` and `field_display_names`, encoding shorthand and two-axis `transform`
 (`chartType` + `arrange`), editorial chrome (`label`, `source`, `series-end` legends, house
 rules), declarative `updates` (`annotate-reference` rules/targets and `set-style` highlights),
-multi-period Slope Charts, and range/rank chart types. Bumping it is a deliberate step: update the pin, run the suite, review what the
+multi-period Slope Charts, range/rank chart types, structured overflow warning metadata
+(`total`, `shown`, `needed`, `omitted`), and `options.versionFields`. Bumping it is a deliberate step: update the pin, run the suite, review what the
 [upstream corpus](#running-the-typescript-test-suite) says changed, regenerate goldens, then
 `make wasm`.
 

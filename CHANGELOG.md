@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## v0.4.1 (2026-12-22)
 
  * Requires `flint-chart` 1.2.2 and `ntcharts` v2.12.0 (both Go modules), alongside `nimbleterminal.dev/ntshim` v0.7.0, `nimbleterminal.dev/booba` v0.15.0, `nimbleterminal.dev/ntpicture` v0.3.2, `charm.land/bubbletea/v2` v2.4.1, `github.com/charmbracelet/x/ansi` v0.12.1, and `github.com/ionut-t/goeditor` v0.26.1. Remove the transitional `globalThis.boobaShim` alias from the browser bundle (`globalThis.ntshim.flintchart` is used exclusively).
  * Support Flint 1.2.2 structured overflow warning metadata (`total`, `shown`, `needed`, `omitted`) on `envelope.Warning` and `options.versionFields` across `assembleNtcharts` / `applyAggregationShim` / `aggregationGroupFields`: narrow unencoded multi-version datasets to the first version with a `version-filtered` warning (matching upstream `filterControls` defaults) while preserving version fields on aggregated rows and mark identities, writing aggregated channels into distinct derived columns so grouping keys and multiple aggregates on one field never collide.

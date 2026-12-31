@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## Unreleased
+
+ * Requires Go 1.27, `nimbleterminal.dev/ntpicture` v0.4.0, `charm.land/bubbletea/v2` v2.4.2, and `charm.land/lipgloss/v2` v2.1.2. The demos use `nimbleterminal.dev/booba` v0.16.1.
+
 ## v0.4.1 (2026-12-22)
 
  * Requires `flint-chart` 1.2.2 and `ntcharts` v2.12.0 (both Go modules), alongside `nimbleterminal.dev/ntshim` v0.7.0, `nimbleterminal.dev/booba` v0.15.0, `nimbleterminal.dev/ntpicture` v0.3.2, `charm.land/bubbletea/v2` v2.4.1, `github.com/charmbracelet/x/ansi` v0.12.1, and `github.com/ionut-t/goeditor` v0.26.1. Remove the transitional `globalThis.boobaShim` alias from the browser bundle (`globalThis.ntshim.flintchart` is used exclusively).

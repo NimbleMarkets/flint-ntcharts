@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## v0.5.0 (2027-01-01)
 
  * Requires Go 1.27, `ntcharts` v2.13.0, `nimbleterminal.dev/ntpicture` v0.4.0, `charm.land/bubbletea/v2` v2.4.2, and `charm.land/lipgloss/v2` v2.1.2. The demos use `nimbleterminal.dev/booba` v0.16.1.
 

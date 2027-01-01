@@ -368,7 +368,7 @@ cat chart.json > watched.json
 
 ## Requirements
 
-- Go >= 1.26.8 (`go.mod` requires `ntcharts` v2.12.0; `wazero` itself needs 1.25)
+- Go >= 1.27 (`go.mod` requires `ntcharts` v2.13.0; `wazero` itself needs 1.25)
 - Node >= 20
 - `gh` CLI on your `PATH` if you need `make wasm` to fetch `bin/javy` (pinned to `JAVY_VERSION`,
   default `v9.1.0`; auto-detects macOS/Linux, arm64/x86_64 via `uname`; on any other platform,
@@ -419,7 +419,7 @@ right. Edit the watched JSON or resize the terminal to test the renderer.
 `y2_axis` configures the independent right axis; a series selects it with
 `"y_axis": "right"`. The render checks cover raw specs and envelopes at three
 terminal sizes, including a narrow 44×15 window, and reject right-axis series
-without `y2_axis`. These checks run against the published ntcharts v2.12.0
+without `y2_axis`. These checks run against the published ntcharts v2.13.0
 dependency; no local workspace is required.
 
 ### Combo Chart
@@ -448,7 +448,7 @@ The renderer draws the line over the bars.
 The initial terminal implementation supports vertical bars and linear axes.
 Facets and encoding-level aggregation are rejected; pre-aggregate input for
 reductions other than the default category sums. Rounded corners and log-scale
-requests produce warnings. Both Go modules require `ntcharts` v2.12.0.
+requests produce warnings. Both Go modules require `ntcharts` v2.13.0.
 
 ```sh
 go run ./cmd/flint-edit -example 9

@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/NimbleMarkets/flint-ntcharts v0.4.0
-	github.com/NimbleMarkets/ntcharts/v2 v2.12.0
+	github.com/NimbleMarkets/ntcharts/v2 v2.13.0
 	nimbleterminal.dev/booba v0.16.1
 	nimbleterminal.dev/ntshim v0.7.0
 )
